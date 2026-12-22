@@ -1,0 +1,13 @@
+{
+  "name": "Wiladat-e-Mola Ali (A.S.) Mubarak — 13 Rajab",
+  "short_name": "13 Rajab",
+  "description": "A universal celebration of Wiladat-e-Mola Ali (A.S.) on 13 Rajab al-Murajjab, with greetings in Arabic, Urdu, and English to share and cherish.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#031a14",
+  "theme_color": "#04231b",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

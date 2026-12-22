@@ -1,0 +1,195 @@
+.story-section {
+  background: linear-gradient(180deg, #031a14 0%, #04241b 48%, #031c15 100%);
+  overflow: hidden;
+}
+
+.story__texture {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image: url('/images/emerald-brocade.webp');
+  background-size: 720px 720px;
+  background-repeat: repeat;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.story__lattice-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: var(--gold-champagne);
+  pointer-events: none;
+}
+
+.story__container {
+  position: relative;
+  z-index: 1;
+}
+
+.story-section .section-heading {
+  margin-bottom: clamp(2.4rem, 5vw, 3.6rem);
+}
+
+.story__manuscript-wrap {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
+.story__manuscript {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: clamp(2rem, 5vw, 4rem) clamp(1.4rem, 6vw, 5rem) clamp(1.8rem, 4.5vw, 3.4rem);
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 0%, rgba(24, 99, 70, 0.34), transparent 75%),
+    linear-gradient(165deg, rgba(9, 53, 39, 0.9), rgba(4, 29, 22, 0.94));
+  border: 1px solid rgba(214, 178, 86, 0.28);
+  box-shadow: var(--shadow-deep), inset 0 1px 0 rgba(249, 237, 199, 0.12);
+  text-align: center;
+}
+
+.story__manuscript::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(214, 178, 86, 0.13);
+  pointer-events: none;
+}
+
+.story__manuscript-glow {
+  position: absolute;
+  top: -90px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 440px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 195, 95, 0.16), transparent 70%);
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.story__basmala-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  margin-bottom: 1.6rem;
+}
+
+.story__arabic {
+  font-size: clamp(1.55rem, 3.2vw, 2.15rem);
+  color: var(--gold-champagne);
+  line-height: 1.8;
+  filter: drop-shadow(0 0 20px rgba(232, 195, 95, 0.2));
+}
+
+.story__orn-line {
+  display: block;
+  width: clamp(36px, 8vw, 90px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 203, 120, 0.6));
+}
+.story__orn-line:last-child {
+  background: linear-gradient(90deg, rgba(232, 203, 120, 0.6), transparent);
+}
+
+.story__prose {
+  position: relative;
+  font-family: var(--font-serif);
+  font-size: clamp(1.22rem, 2.1vw, 1.5rem);
+  line-height: 1.68;
+  color: var(--ivory-soft);
+  max-width: 810px;
+  margin-inline: auto;
+  text-wrap: pretty;
+}
+
+.story__prose--lead {
+  color: var(--ivory);
+  margin-bottom: 1.1rem;
+}
+
+.story__prose strong {
+  font-weight: 600;
+  color: var(--gold-light);
+}
+
+.story__facts {
+  position: relative;
+  margin-top: clamp(2.2rem, 4vw, 3rem);
+  padding-top: clamp(1.6rem, 3vw, 2.3rem);
+  border-top: 1px solid rgba(214, 178, 86, 0.2);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.6rem;
+  list-style: none;
+}
+
+.story__fact-inner {
+  height: 100%;
+}
+
+.story__fact-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  margin-bottom: 0.45rem;
+}
+
+.story__fact-ar {
+  font-size: 1.55rem;
+  color: var(--gold-champagne);
+  line-height: 1.5;
+}
+
+.story__fact-star {
+  color: rgba(232, 203, 120, 0.55);
+}
+
+.story__fact-title {
+  font-family: var(--font-engraved);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  color: var(--ivory);
+  margin-bottom: 0.55rem;
+}
+
+.story__fact-text {
+  font-size: 0.92rem;
+  line-height: 1.72;
+  color: var(--ivory-muted);
+  max-width: 270px;
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .story__facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+  }
+  .story__fact {
+    position: relative;
+  }
+  .story__fact + .story__fact::before {
+    content: '';
+    position: absolute;
+    left: -0.75rem;
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: linear-gradient(180deg, transparent, rgba(214, 178, 86, 0.28), transparent);
+  }
+}
+
+@media (max-width: 767px) {
+  .story__prose {
+    font-size: 1.16rem;
+    line-height: 1.62;
+  }
+}
