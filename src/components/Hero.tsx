@@ -153,7 +153,7 @@ export function Hero({ onOpenStudio }: HeroProps) {
           </button>
           <button type="button" className="btn btn-outline hero__btn" onClick={onOpenStudio}>
             <SparkleIcon size={18} />
-            Create Greeting Card
+            Open the Royal Letter
           </button>
         </div>
 

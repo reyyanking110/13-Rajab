@@ -167,12 +167,12 @@ export function Greetings({ onOpenStudio }: GreetingsProps) {
           <div className="greetings__studio-copy">
             <OrnamentalDivider className="greetings__divider" />
             <p>
-              Looking for a keepsake? Customize any greeting on an illuminated card and download it for WhatsApp Status or sharing.
+              Unseal a handwritten royal letter for the blessed 13th of Rajab — watch the parchment unfold and come alive with calligraphy.
             </p>
           </div>
           <button type="button" className="btn btn-gold" onClick={() => onOpenStudio('en')}>
             <SparkleIcon size={18} />
-            Design & Download a Card
+            Open the Royal Letter
           </button>
         </Reveal>
       </div>
