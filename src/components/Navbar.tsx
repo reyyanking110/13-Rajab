@@ -101,7 +101,7 @@ export function Navbar({ onOpenStudio }: NavbarProps) {
 
           <div className="navbar__actions">
             <button type="button" className="navbar__studio-btn" onClick={onOpenStudio}>
-              Cards
+              Letter
             </button>
             <button type="button" className="navbar__share-btn" onClick={handleWhatsApp} aria-label="Share on WhatsApp">
               <WhatsAppIcon size={16} />
@@ -162,7 +162,7 @@ export function Navbar({ onOpenStudio }: NavbarProps) {
               onOpenStudio();
             }}
           >
-            Create Greeting Card
+            Open the Royal Letter
           </button>
           <p className="mobile-menu__blessing arabic-text" lang="ar" dir="rtl">
             سَلَامٌ عَلَيْكَ يَا أَمِيرَ الْمُؤْمِنِينَ
