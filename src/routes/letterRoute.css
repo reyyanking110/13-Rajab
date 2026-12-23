@@ -1,0 +1,101 @@
+.irg-letter-route {
+  position: fixed;
+  inset: 0;
+  background: #02140f;
+  z-index: var(--z-modal, 100);
+  overflow: hidden;
+}
+
+.irg-letter-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 42%, rgba(13, 78, 54, 0.48) 0%, rgba(4, 32, 23, 0.88) 55%, #02140f 100%),
+    #02140f;
+  color: #f6f1e3;
+  font-family: var(--font-sans, 'Manrope Variable', sans-serif);
+  z-index: var(--z-modal, 100);
+  box-sizing: border-box;
+}
+
+.irg-letter-state-card {
+  max-width: 520px;
+  width: 100%;
+  text-align: center;
+  padding: 38px 32px;
+  border-radius: 18px;
+  background: rgba(5, 34, 25, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+.irg-letter-state-kicker {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #d9b65a;
+  margin-bottom: 14px;
+}
+
+.irg-letter-state-card h1 {
+  margin: 0 0 14px;
+  font-family: var(--font-serif, 'Cormorant Garamond Variable', Georgia, serif);
+  font-size: clamp(28px, 5vw, 38px);
+  color: #f8efd6;
+  font-weight: 600;
+}
+
+.irg-letter-state-card p {
+  margin: 0 auto 26px;
+  max-width: 42ch;
+  line-height: 1.7;
+  color: rgba(246, 241, 227, 0.82);
+  font-size: 15px;
+}
+
+.irg-letter-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.irg-letter-home-link,
+.irg-letter-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.irg-letter-home-link {
+  background: linear-gradient(135deg, #f0d27a 0%, #c89b3c 52%, #e2bf62 100%);
+  color: #0d2b1f;
+  border: 1px solid #f6e2a2;
+  box-shadow: 0 8px 24px rgba(200, 155, 60, 0.28);
+}
+
+.irg-letter-retry-btn {
+  background: transparent;
+  color: #efe3bd;
+  border: 1px solid rgba(212, 175, 55, 0.48);
+}
+
+.irg-letter-home-link:hover,
+.irg-letter-retry-btn:hover {
+  transform: translateY(-1px);
+}
+
+.irg-letter-route { transition: opacity 0.25s ease; }
+.irg-letter-route--closing { opacity: 0; pointer-events: none; }

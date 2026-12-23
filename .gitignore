@@ -10,3 +10,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local QA screenshot output from QA scripts
+.art/

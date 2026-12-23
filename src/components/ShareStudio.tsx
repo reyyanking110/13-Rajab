@@ -3,12 +3,16 @@ import { getSiteUrl, type Language } from '../data/content';
 import { shareOnWhatsApp } from '../utils/share';
 import { CloseIcon, WhatsAppIcon } from './ui/Icons';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import type { EventThemeId, LetterConfig, MotifId } from '../types/platform';
+import { getPalette } from '../data/themes';
+import { buildLetterWhatsAppText as buildLetterWhatsAppFromConfig } from '../lib/snapshot';
 import './ShareStudio.css';
 
 interface ShareStudioProps {
   open: boolean;
   initialLang: Language;
   onClose: () => void;
+  letterConfig?: LetterConfig;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -324,6 +328,47 @@ function ShamsaRosette({ size, id }: { size: number; id: string }) {
   );
 }
 
+function LetterMotifEmblem({ motif, size, id }: { motif: MotifId; size: number; id: string }) {
+  if (motif === 'shamsa') return <ShamsaRosette size={size} id={id} />;
+  if (motif === 'khatam') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" focusable="false" className="rl-shamsa">
+        <circle cx="60" cy="60" r="52" fill="none" stroke="#B8892D" strokeWidth="1.2" opacity="0.65" />
+        <circle cx="60" cy="60" r="44" fill="none" stroke="#B8892D" strokeWidth="0.8" opacity="0.5" />
+        <KhatamMark cx={60} cy={60} r={34} color="#B8892D" strokeWidth={2.2} />
+        <circle cx="60" cy="60" r="8" fill="#0B3B2A" opacity="0.85" />
+        <circle cx="60" cy="60" r="3.5" fill="#B8892D" />
+      </svg>
+    );
+  }
+  if (motif === 'star12') {
+    const points: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      const r = i % 2 === 0 ? 48 : 31;
+      const a = (i * 15 * Math.PI) / 180;
+      points.push(`${(60 + r * Math.sin(a)).toFixed(2)},${(60 - r * Math.cos(a)).toFixed(2)}`);
+    }
+    return (
+      <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" focusable="false" className="rl-shamsa">
+        <circle cx="60" cy="60" r="53" fill="none" stroke="#B8892D" strokeWidth="1" opacity="0.55" />
+        <polygon points={points.join(' ')} fill="none" stroke="#B8892D" strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="60" cy="60" r="9" fill="none" stroke="#B8892D" strokeWidth="1.4" />
+        <circle cx="60" cy="60" r="3" fill="#B8892D" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" focusable="false" className="rl-shamsa">
+      <g fill="none" stroke="#B8892D" strokeWidth="1.4" opacity="0.9">
+        <rect x="30" y="30" width="60" height="60" />
+        <rect x="30" y="30" width="60" height="60" transform="rotate(45 60 60)" />
+        <rect x="42" y="42" width="36" height="36" />
+      </g>
+      <circle cx="60" cy="60" r="6" fill="#B8892D" />
+    </svg>
+  );
+}
+
 function CornerFlourish({ rotate }: { rotate: number }) {
   return (
     <svg
@@ -351,7 +396,7 @@ function CornerFlourish({ rotate }: { rotate: number }) {
 /*  Main cinematic letter experience                                           */
 /* -------------------------------------------------------------------------- */
 
-export function ShareStudio({ open, onClose }: ShareStudioProps) {
+export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
   const reducedMotion = useReducedMotion();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [phase, setPhase] = useState<Phase>('sealed');
@@ -366,6 +411,51 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     () => computeLayout(viewport.w, viewport.h),
     [viewport.w, viewport.h],
   );
+
+  const hasLetterConfig = letterConfig != null;
+  const lineArText = letterConfig?.lines.ar ?? ARABIC_LINE;
+  const lineUrText = letterConfig?.lines.ur ?? URDU_LINE;
+  const lineEnText = letterConfig?.lines.en ?? ENGLISH_LINE;
+  const arScale = hasLetterConfig ? (letterConfig?.typography?.arScale ?? 1) : 1;
+  const urScale = hasLetterConfig ? (letterConfig?.typography?.urScale ?? 1) : 1;
+  const enScale = hasLetterConfig ? (letterConfig?.typography?.enScale ?? 1) : 1;
+  const lhScale = hasLetterConfig ? (letterConfig?.typography?.lineHeightScale ?? 1) : 1;
+
+  const lineSpecs = useMemo<LetterLineSpec[]>(() => {
+    if (!hasLetterConfig) return LETTER_LINES;
+    return [
+      { ...LETTER_LINES[0], text: lineArText },
+      { ...LETTER_LINES[1], text: lineUrText },
+      { ...LETTER_LINES[2], text: lineEnText },
+    ];
+  }, [hasLetterConfig, lineArText, lineUrText, lineEnText]);
+
+  const effLineHeights = useMemo(
+    () =>
+      hasLetterConfig
+        ? [
+            lineSpecs[0].lineHeight * lhScale,
+            lineSpecs[1].lineHeight * lhScale,
+            lineSpecs[2].lineHeight * lhScale,
+          ]
+        : [LETTER_LINES[0].lineHeight, LETTER_LINES[1].lineHeight, LETTER_LINES[2].lineHeight],
+    [hasLetterConfig, lineSpecs, lhScale],
+  );
+
+  const animSpeed = hasLetterConfig
+    ? Math.min(2, Math.max(0.5, Number(letterConfig?.animationSpeed) || 1))
+    : 1;
+  const scaleMs = useCallback(
+    (ms: number) => (hasLetterConfig ? Math.round(ms / animSpeed) : ms),
+    [hasLetterConfig, animSpeed],
+  );
+  const showMotesEnabled = !hasLetterConfig || letterConfig?.showMotes !== false;
+  const sealedTitleText =
+    hasLetterConfig && letterConfig?.sealedTitle ? letterConfig.sealedTitle : 'A Special Message Awaits You';
+  const openLabelText =
+    hasLetterConfig && letterConfig?.openLabel ? letterConfig.openLabel : 'Open Letter';
+  const pal = hasLetterConfig ? getPalette(letterConfig?.theme as EventThemeId | undefined) : null;
+  const motifToRender: MotifId = hasLetterConfig ? (letterConfig?.motif ?? 'shamsa') : 'shamsa';
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -421,9 +511,10 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
       Math.min(w * 0.96 - 8, w - hairInset * 2 - hairClear * 2),
     );
 
-    const rawSizes = LETTER_LINES.map((spec, i) => {
+    const scaleFactors = hasLetterConfig ? [arScale, urScale, enScale] : [1, 1, 1];
+    const rawSizes = lineSpecs.map((spec, i) => {
       const mirror = mirrorElsRef.current[i];
-      const cap = Math.min(spec.capMax, w * spec.capFactor);
+      const cap = Math.min(spec.capMax, w * spec.capFactor) * scaleFactors[i];
       if (!mirror) return cap;
       mirror.style.fontSize = `${cap}px`;
       const natural = mirror.offsetWidth;
@@ -442,9 +533,9 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     const dividerBlockH = layout.isShort ? 30 : isCompact ? 44 : 60;
     const extraH = emblemTotalH + dividerBlockH;
     const neededH =
-      rawSizes[0] * LETTER_LINES[0].lineHeight +
-      rawSizes[1] * LETTER_LINES[1].lineHeight +
-      rawSizes[2] * LETTER_LINES[2].lineHeight +
+      rawSizes[0] * effLineHeights[0] +
+      rawSizes[1] * effLineHeights[1] +
+      rawSizes[2] * effLineHeights[2] +
       extraH;
 
     let factor = 1;
@@ -469,7 +560,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         ? prev
         : next,
     );
-  }, [layout.paperH, layout.paperW, layout.isCompact, layout.isShort]);
+  }, [layout.paperH, layout.paperW, layout.isCompact, layout.isShort, lineSpecs, effLineHeights, hasLetterConfig, arScale, urScale, enScale]);
 
   // Load calligraphy fonts early so measurements & strokes are exact
   useEffect(() => {
@@ -478,10 +569,10 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     const loads: Promise<unknown>[] = [];
     if (typeof document !== 'undefined' && document.fonts) {
       loads.push(
-        document.fonts.load('700 32px "Amiri"', ARABIC_LINE).catch(() => []),
-        document.fonts.load('400 32px "Noto Nastaliq Urdu"', URDU_LINE).catch(() => []),
+        document.fonts.load('700 32px "Amiri"', lineArText).catch(() => []),
+        document.fonts.load('400 32px "Noto Nastaliq Urdu"', lineUrText).catch(() => []),
         document.fonts
-          .load('italic 600 32px "Cormorant Garamond Variable"', ENGLISH_LINE)
+          .load('italic 600 32px "Cormorant Garamond Variable"', lineEnText)
           .catch(() => []),
       );
       Promise.all(loads).then(() => {
@@ -491,7 +582,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     return () => {
       cancelled = true;
     };
-  }, [open, fitLines]);
+  }, [open, fitLines, lineArText, lineUrText, lineEnText]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -518,7 +609,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     const canvas =
       typeof document !== 'undefined' ? document.createElement('canvas') : null;
     const ctx = canvas ? canvas.getContext('2d') : null;
-    return LETTER_LINES.map((spec, i) => {
+    return lineSpecs.map((spec, i) => {
       const el = lineElsRef.current[i];
       if (!el) {
         return {
@@ -564,7 +655,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         top,
       };
     });
-  }, [layout.paperW, fontSizes]);
+  }, [layout.paperW, fontSizes, lineSpecs]);
 
   /* Handwriting choreography (requestAnimationFrame -> DOM refs, zero re-renders) */
   const startHandwriting = useCallback(
@@ -587,7 +678,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         progressRef.current = [0, 0, 0];
         dividerShownRef.current = false;
         if (dividerRef.current) dividerRef.current.style.opacity = '0';
-        LETTER_LINES.forEach((spec, i) => {
+        lineSpecs.forEach((spec, i) => {
           const el = lineElsRef.current[i];
           if (el) el.style.clipPath = hiddenClip(spec.dir);
           el?.closest('.rl-line')?.setAttribute('data-progress', '0');
@@ -596,7 +687,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         // Pen nib rides the alphabetic baseline (Nastaliq drifts subtly down-left along the cascade)
         const yAt = (idx: number, p: number) => {
           const t = lines[idx];
-          if (LETTER_LINES[idx].key === 'ur') {
+          if (lineSpecs[idx].key === 'ur') {
             const fs = fontSizes[idx] || 28;
             return t.nibY - fs * 0.06 + p * fs * 0.15;
           }
@@ -614,26 +705,26 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
           | { kind: 'write'; dur: number; line: number }
           | { kind: 'exit'; dur: number; fromX: number; fromY: number; toX: number; toY: number };
 
-        const lastIdx = LETTER_LINES.length - 1;
+        const lastIdx = lineSpecs.length - 1;
         const exitX = layout.paperW + layout.handW * 0.62;
         const exitY = layout.paperH + 150;
 
         const segs: Seg[] = [
           {
             kind: 'enter',
-            dur: layout.isShort ? 800 : 1050,
+            dur: scaleMs(layout.isShort ? 800 : 1050),
             fromX: layout.paperW + layout.handW * 0.45,
             fromY: lines[0].nibY + 90,
             toX: xAt(0, 0),
             toY: yAt(0, 0),
           },
         ];
-        LETTER_LINES.forEach((spec, i) => {
-          segs.push({ kind: 'write', dur: spec.durationMs, line: i });
+        lineSpecs.forEach((spec, i) => {
+          segs.push({ kind: 'write', dur: scaleMs(spec.durationMs), line: i });
           if (i < lastIdx) {
             segs.push({
               kind: 'move',
-              dur: layout.isShort ? 280 : 370,
+              dur: scaleMs(layout.isShort ? 280 : 370),
               fromLine: i,
               toLine: i + 1,
               fromX: xAt(i, 1),
@@ -645,7 +736,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         });
         segs.push({
           kind: 'exit',
-          dur: 1050,
+          dur: scaleMs(1050),
           fromX: xAt(lastIdx, 1),
           fromY: yAt(lastIdx, 1),
           toX: exitX,
@@ -659,7 +750,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         hand.classList.remove('is-ltr-pen');
 
         const finishAll = () => {
-          LETTER_LINES.forEach((_, i) => {
+          lineSpecs.forEach((_, i) => {
             const el = lineElsRef.current[i];
             if (el) el.style.clipPath = 'none';
             el?.closest('.rl-line')?.setAttribute('data-progress', '1');
@@ -723,7 +814,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
             progressRef.current[li] = p;
             const clipEl = lineElsRef.current[li];
             if (clipEl) {
-              clipEl.style.clipPath = progressClip(LETTER_LINES[li].dir, p);
+              clipEl.style.clipPath = progressClip(lineSpecs[li].dir, p);
               clipEl
                 .closest('.rl-line')
                 ?.setAttribute('data-progress', p.toFixed(3));
@@ -743,14 +834,14 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
           // RTL lines use mirrored photorealistic cutout (hand on left) so fresh ink on right is never covered
           const wantLtr =
             seg.kind === 'write'
-              ? LETTER_LINES[seg.line].dir === 'ltr'
+              ? lineSpecs[seg.line].dir === 'ltr'
               : seg.kind === 'move'
                 ? localT >= 0.5
-                  ? LETTER_LINES[seg.toLine].dir === 'ltr'
-                  : LETTER_LINES[seg.fromLine].dir === 'ltr'
+                  ? lineSpecs[seg.toLine].dir === 'ltr'
+                  : lineSpecs[seg.fromLine].dir === 'ltr'
                 : seg.kind === 'exit'
-                  ? LETTER_LINES[lastIdx].dir === 'ltr'
-                  : LETTER_LINES[0].dir === 'ltr';
+                  ? lineSpecs[lastIdx].dir === 'ltr'
+                  : lineSpecs[0].dir === 'ltr';
           if (wantLtr !== ltrPenMode) {
             ltrPenMode = wantLtr;
             hand.classList.toggle('is-ltr-pen', wantLtr);
@@ -775,7 +866,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
       };
 
       // Small beat to admire the illuminated blank parchment before the hand arrives
-      schedule(380, run);
+      schedule(scaleMs(380), run);
     },
     [
       layout.paperH,
@@ -786,6 +877,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
       measureLineTargets,
       open,
       schedule,
+      scaleMs,
     ],
   );
 
@@ -807,35 +899,35 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     progressRef.current = [0, 0, 0];
     dividerShownRef.current = false;
     if (dividerRef.current) dividerRef.current.style.opacity = '0';
-    LETTER_LINES.forEach((spec, i) => {
+    lineSpecs.forEach((spec, i) => {
       const el = lineElsRef.current[i];
       if (el) el.style.clipPath = hiddenClip(spec.dir);
       el?.closest('.rl-line')?.setAttribute('data-progress', '0');
     });
 
     setPhase('unsealing');
-    schedule(580, () => {
+    schedule(scaleMs(580), () => {
       if (runIdRef.current !== runId) return;
       setPhase('flap-open');
     });
-    schedule(2050, () => {
+    schedule(scaleMs(2050), () => {
       if (runIdRef.current !== runId) return;
       setPhase('sliding');
     });
-    schedule(3580, () => {
+    schedule(scaleMs(3580), () => {
       if (runIdRef.current !== runId) return;
       setPhase('unfolding');
     });
-    schedule(4960, () => {
+    schedule(scaleMs(4960), () => {
       if (runIdRef.current !== runId) return;
       setSheetReveal(true);
     });
-    schedule(5460, () => {
+    schedule(scaleMs(5460), () => {
       if (runIdRef.current !== runId) return;
       setPhase('writing');
       startHandwriting(runId);
     });
-  }, [clearTimersAndRaf, reducedMotion, schedule, startHandwriting]);
+  }, [clearTimersAndRaf, reducedMotion, schedule, startHandwriting, scaleMs]);
 
   const jumpToFinal = useCallback(() => {
     clearTimersAndRaf();
@@ -844,7 +936,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     setPhase('final');
     dividerShownRef.current = true;
     if (dividerRef.current) dividerRef.current.style.opacity = '1';
-    LETTER_LINES.forEach((_, i) => {
+    lineSpecs.forEach((_, i) => {
       const el = lineElsRef.current[i];
       if (el) el.style.clipPath = 'none';
       el?.closest('.rl-line')?.setAttribute('data-progress', '1');
@@ -867,13 +959,13 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
     setPhase('sealed');
     progressRef.current = [0, 0, 0];
     dividerShownRef.current = true;
-    LETTER_LINES.forEach((spec, i) => {
+    lineSpecs.forEach((spec, i) => {
       const el = lineElsRef.current[i];
       if (el) el.style.clipPath = hiddenClip(spec.dir);
       el?.closest('.rl-line')?.setAttribute('data-progress', '0');
     });
-    schedule(340, () => startCinematicSequence());
-  }, [clearTimersAndRaf, jumpToFinal, reducedMotion, schedule, startCinematicSequence]);
+    schedule(scaleMs(340), () => startCinematicSequence());
+  }, [clearTimersAndRaf, jumpToFinal, reducedMotion, schedule, startCinematicSequence, scaleMs]);
 
   // Reduced motion switched on mid-sequence -> settle immediately in final letter
   useEffect(() => {
@@ -936,8 +1028,25 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
   }, [open, onClose, clearTimersAndRaf]);
 
   const handleWhatsApp = useCallback(() => {
+    if (hasLetterConfig && letterConfig) {
+      const text = buildLetterWhatsAppFromConfig(letterConfig);
+      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
     shareOnWhatsApp(buildLetterWhatsAppText());
-  }, []);
+  }, [hasLetterConfig, letterConfig]);
+
+  useEffect(() => {
+    if (!open || !hasLetterConfig) return;
+    const prevTitle = document.title;
+    if (letterConfig?.titleEn && letterConfig.titleEn.trim()) {
+      document.title = letterConfig.titleEn.trim();
+    }
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [open, hasLetterConfig, letterConfig?.titleEn]);
 
   if (!open) return null;
 
@@ -984,7 +1093,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
   const flapTransitionMs = phase === 'flap-open' ? 1350 : phase === 'sealed' ? 0 : 1200;
   const flapH = (layout.envH * 178.56) / 372;
 
-  const handH = layout.handW / HAND_IMG_ASPECT;
+  const handH = Math.round(layout.handW / HAND_IMG_ASPECT);
   const sheetIsFinal = paperSettled || sheetReveal;
 
   const sealSize = Math.round(Math.max(62, layout.envW * 0.16));
@@ -1016,6 +1125,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
   return (
     <div
       className={`studio-overlay royal-letter rl-phase-${phase}`}
+      style={pal ? { background: pal.roomCssVars['--rl-room-outer'] } : undefined}
       data-scene={scene}
       data-phase={phase}
       data-noor-ignore="true"
@@ -1031,16 +1141,26 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         aria-labelledby="rl-dialog-title"
       >
         <h2 id="rl-dialog-title" className="sr-only">
-          {ENGLISH_LINE}
+          {lineEnText}
         </h2>
 
         {/* Ambient room atmosphere & soft candlelight */}
-        <div className="rl-atmosphere" aria-hidden="true">
+        <div
+          className="rl-atmosphere"
+          aria-hidden="true"
+          style={
+            pal
+              ? {
+                  background: `radial-gradient(ellipse 80% 65% at 50% 42%, ${pal.roomCssVars['--rl-room-core']} 0%, ${pal.roomCssVars['--rl-room-mid']} 56%, ${pal.roomCssVars['--rl-room-outer']} 100%)`,
+                }
+              : undefined
+          }
+        >
           <div className="rl-candle-glow" />
           <div className="rl-lattice-bg" />
           <div className="rl-vignette" />
           <div className="rl-ambient-dust">
-            {particles.map((p) => (
+            {showMotesEnabled && particles.map((p) => (
               <span
                 key={p.key}
                 className="rl-dust-mote"
@@ -1058,7 +1178,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         </div>
 
         {/* Final scene ambient golden motes around the completed parchment */}
-        {phase === 'final' && !reducedMotion && (
+        {phase === 'final' && !reducedMotion && showMotesEnabled && (
           <div className="rl-final-motes" aria-hidden="true">
             {finalMotes.map((m) => (
               <span
@@ -1117,9 +1237,9 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                   <stop offset="100%" stopColor="#DCCDA9" />
                 </linearGradient>
                 <radialGradient id={`${uid}-envInner`} cx="50%" cy="42%" r="68%">
-                  <stop offset="0%" stopColor="#0A3B2B" />
-                  <stop offset="68%" stopColor="#05261C" />
-                  <stop offset="100%" stopColor="#02150F" />
+                  <stop offset="0%" stopColor={pal ? pal.innerStops[0] : '#0A3B2B'} />
+                  <stop offset="68%" stopColor={pal ? pal.innerStops[1] : '#05261C'} />
+                  <stop offset="100%" stopColor={pal ? pal.innerStops[2] : '#02150F'} />
                 </radialGradient>
                 <pattern
                   id={`${uid}-envPat`}
@@ -1276,7 +1396,11 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
               <div className="rl-letter-content">
                 <div className="rl-letter-emblem" aria-hidden="true">
                   <span className="rl-emblem-line" />
-                  <ShamsaRosette size={rosetteSize} id={`${uid}-sh`} />
+                  {hasLetterConfig ? (
+                    <LetterMotifEmblem motif={motifToRender} size={rosetteSize} id={`${uid}-sh`} />
+                  ) : (
+                    <ShamsaRosette size={rosetteSize} id={`${uid}-sh`} />
+                  )}
                   <span className="rl-emblem-line" />
                 </div>
 
@@ -1296,11 +1420,11 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                       className="rl-ink rl-ink--ar"
                       style={{
                         fontSize: `${fontSizes[0]}px`,
-                        lineHeight: LETTER_LINES[0].lineHeight,
+                        lineHeight: effLineHeights[0],
                         ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
-                      {ARABIC_LINE}
+                      {lineSpecs[0].text}
                     </span>
                   </div>
 
@@ -1319,11 +1443,11 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                       className="rl-ink rl-ink--ur"
                       style={{
                         fontSize: `${fontSizes[1]}px`,
-                        lineHeight: LETTER_LINES[1].lineHeight,
+                        lineHeight: effLineHeights[1],
                         ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
-                      {URDU_LINE}
+                      {lineSpecs[1].text}
                     </span>
                   </div>
 
@@ -1372,11 +1496,11 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                       className="rl-ink rl-ink--en"
                       style={{
                         fontSize: `${fontSizes[2]}px`,
-                        lineHeight: LETTER_LINES[2].lineHeight,
+                        lineHeight: effLineHeights[2],
                         ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
-                      {ENGLISH_LINE}
+                      {lineSpecs[2].text}
                     </span>
                   </div>
                 </div>
@@ -1384,7 +1508,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
 
               {/* Hidden mirrors for measuring natural line width at cap font size */}
               <div className="rl-measure-layer" aria-hidden="true">
-                {LETTER_LINES.map((spec, i) => (
+                {lineSpecs.map((spec, i) => (
                   <span
                     key={spec.key}
                     ref={(el) => {
@@ -1468,9 +1592,9 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
             >
               <defs>
                 <linearGradient id={`${uid}-pocketIvory`} x1="0.1" y1="0" x2="0.85" y2="1">
-                  <stop offset="0%" stopColor="#FCF8EE" />
-                  <stop offset="45%" stopColor="#F3EAD5" />
-                  <stop offset="100%" stopColor="#E2D2B1" />
+                  <stop offset="0%" stopColor={pal ? pal.pocketStops[0] : '#FCF8EE'} />
+                  <stop offset="45%" stopColor={pal ? pal.pocketStops[1] : '#F3EAD5'} />
+                  <stop offset="100%" stopColor={pal ? pal.pocketStops[2] : '#E2D2B1'} />
                 </linearGradient>
                 <linearGradient id={`${uid}-pocketSideShade`} x1="0" y1="0" x2="1" y2="0">
                   <stop offset="0%" stopColor="#9F8551" stopOpacity="0.22" />
@@ -1479,9 +1603,9 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                   <stop offset="100%" stopColor="#9F8551" stopOpacity="0.24" />
                 </linearGradient>
                 <linearGradient id={`${uid}-pocketGold`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#E2C168" />
-                  <stop offset="50%" stopColor="#B5862C" />
-                  <stop offset="100%" stopColor="#D4AF37" />
+                  <stop offset="0%" stopColor={pal ? pal.pocketGoldStops[0] : '#E2C168'} />
+                  <stop offset="50%" stopColor={pal ? pal.pocketGoldStops[1] : '#B5862C'} />
+                  <stop offset="100%" stopColor={pal ? pal.pocketGoldStops[2] : '#D4AF37'} />
                 </linearGradient>
                 <clipPath id={`${uid}-pocketClip`}>
                   <polygon points="0,0 300,178.56 600,0 600,372 0,372" />
@@ -1538,6 +1662,32 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                 opacity="0.85"
               />
             </svg>
+            {hasLetterConfig && letterConfig?.calligraphyAr?.trim() ? (
+              <div
+                dir="rtl"
+                lang="ar"
+                className="rl-env-callig"
+                style={{
+                  position: 'absolute',
+                  left: '12%',
+                  right: '12%',
+                  top: '62%',
+                  textAlign: 'center',
+                  direction: 'rtl',
+                  fontFamily: "'Amiri', serif",
+                  fontWeight: 700,
+                  fontSize: `${Math.max(16, Math.round(layout.envW * 0.048))}px`,
+                  lineHeight: 1.6,
+                  color: pal?.isMourning ? '#E2CE96' : '#7B5B18',
+                  whiteSpace: 'nowrap',
+                  letterSpacing: 'normal',
+                  pointerEvents: 'none',
+                  textShadow: pal?.isMourning ? '0 1px 2px rgba(0,0,0,0.5)' : '0 1px 0 rgba(255,252,242,0.7)',
+                }}
+              >
+                {letterConfig.calligraphyAr}
+              </div>
+            ) : null}
           </div>
 
           {/* 4. Hinged top flap with inner brocade lining & wax seal */}
@@ -1570,13 +1720,13 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                 >
                   <defs>
                     <linearGradient id={`${uid}-flapIvory`} x1="0" y1="0" x2="0.2" y2="1">
-                      <stop offset="0%" stopColor="#FFFBF2" />
-                      <stop offset="52%" stopColor="#F5EEDB" />
-                      <stop offset="100%" stopColor="#E6D6B4" />
+                      <stop offset="0%" stopColor={pal ? pal.flapStops[0] : '#FFFBF2'} />
+                      <stop offset="52%" stopColor={pal ? pal.flapStops[1] : '#F5EEDB'} />
+                      <stop offset="100%" stopColor={pal ? pal.flapStops[2] : '#E6D6B4'} />
                     </linearGradient>
                     <linearGradient id={`${uid}-flapGold`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#D9B65A" />
-                      <stop offset="100%" stopColor="#A77824" />
+                      <stop offset="0%" stopColor={pal ? pal.flapGoldStops[0] : '#D9B65A'} />
+                      <stop offset="100%" stopColor={pal ? pal.flapGoldStops[2] : '#A77824'} />
                     </linearGradient>
                   </defs>
                   <polygon points="0,0 600,0 300,178.56" fill={`url(#${uid}-flapIvory)`} />
@@ -1609,9 +1759,9 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                 >
                   <defs>
                     <linearGradient id={`${uid}-flapInnerShade`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0B4633" />
-                      <stop offset="60%" stopColor="#062D20" />
-                      <stop offset="100%" stopColor="#041D15" />
+                      <stop offset="0%" stopColor={pal ? pal.innerStops[0] : '#0B4633'} />
+                      <stop offset="60%" stopColor={pal ? pal.innerStops[1] : '#062D20'} />
+                      <stop offset="100%" stopColor={pal ? pal.innerStops[2] : '#041D15'} />
                     </linearGradient>
                     <pattern
                       id={`${uid}-flapInnerPat`}
@@ -1659,17 +1809,17 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                 >
                   <defs>
                     <radialGradient id={`${uid}-waxBase`} cx="34%" cy="28%" r="76%">
-                      <stop offset="0%" stopColor="#FDF1C6" />
-                      <stop offset="22%" stopColor="#F3D98B" />
-                      <stop offset="50%" stopColor="#D9AE43" />
-                      <stop offset="78%" stopColor="#B07E28" />
-                      <stop offset="100%" stopColor="#7C5617" />
+                      <stop offset="0%" stopColor={pal ? pal.waxStops[0] : '#FDF1C6'} />
+                      <stop offset="22%" stopColor={pal ? pal.waxStops[1] : '#F3D98B'} />
+                      <stop offset="50%" stopColor={pal ? pal.waxStops[2] : '#D9AE43'} />
+                      <stop offset="78%" stopColor={pal ? pal.waxStops[3] : '#B07E28'} />
+                      <stop offset="100%" stopColor={pal ? pal.waxStops[4] : '#7C5617'} />
                     </radialGradient>
                     <radialGradient id={`${uid}-waxWell`} cx="62%" cy="68%" r="66%">
-                      <stop offset="0%" stopColor="#D4A33A" />
-                      <stop offset="48%" stopColor="#BC8B2C" />
-                      <stop offset="84%" stopColor="#8E641C" />
-                      <stop offset="100%" stopColor="#6E4B10" />
+                      <stop offset="0%" stopColor={pal ? pal.waxWellStops[0] : '#D4A33A'} />
+                      <stop offset="48%" stopColor={pal ? pal.waxWellStops[1] : '#BC8B2C'} />
+                      <stop offset="84%" stopColor={pal ? pal.waxWellStops[2] : '#8E641C'} />
+                      <stop offset="100%" stopColor={pal ? pal.waxWellStops[3] : '#6E4B10'} />
                     </radialGradient>
                     <linearGradient id={`${uid}-sealGold`} x1="0" y1="0" x2="1" y2="1">
                       <stop offset="0%" stopColor="#FFF4CF" />
@@ -1691,7 +1841,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                   />
                   {/* Pressed seal depression in gold wax */}
                   <circle cx="60" cy="60" r="41" fill={`url(#${uid}-waxWell)`} />
-                  <circle cx="60" cy="60" r="41" fill="none" stroke="#5E3D0E" strokeWidth="2.4" opacity="0.75" />
+                  <circle cx="60" cy="60" r="41" fill="none" stroke={pal ? pal.waxShadow : '#5E3D0E'} strokeWidth="2.4" opacity="0.75" />
                   <circle cx="60" cy="60.9" r="39.4" fill="none" stroke="rgba(255,238,178,0.65)" strokeWidth="1.4" />
                   {/* Embossed geometric relief in raised gold wax */}
                   <g strokeLinecap="round" strokeLinejoin="round">
@@ -1714,7 +1864,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
                         strokeWidth="2.4"
                       />
                     </g>
-                    <circle cx="60" cy="60" r="6.2" fill="#5E3D0E" opacity="0.7" />
+                    <circle cx="60" cy="60" r="6.2" fill={pal ? pal.waxShadow : '#5E3D0E'} opacity="0.7" />
                     <circle cx="60" cy="59.2" r="5.4" fill={`url(#${uid}-sealGold)`} />
                   </g>
                 </svg>
@@ -1753,7 +1903,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
             </svg>
             <span />
           </div>
-          <h3 className="rl-sealed-title">A Special Message Awaits You</h3>
+          <h3 className="rl-sealed-title">{sealedTitleText}</h3>
           {phase === 'sealed' ? (
             <button
               ref={openBtnRef}
@@ -1761,7 +1911,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
               className="rl-open-btn"
               onClick={handleOpenLetter}
             >
-              Open Letter
+              {openLabelText}
             </button>
           ) : (
             <div className="rl-open-btn-spacer" />
@@ -1821,7 +1971,7 @@ export function ShareStudio({ open, onClose }: ShareStudioProps) {
         )}
 
         <span className="sr-only" aria-live="polite">
-          {phase === 'final' ? `${ARABIC_LINE}. ${URDU_LINE}. ${ENGLISH_LINE}` : ''}
+          {phase === 'final' ? `${lineSpecs[0].text}. ${lineSpecs[1].text}. ${lineSpecs[2].text}` : ''}
         </span>
       </div>
     </div>
