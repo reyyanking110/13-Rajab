@@ -1,0 +1,52 @@
+.orn-divider {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.geometric-lattice {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--gold-champagne);
+  pointer-events: none;
+}
+
+.shamsa {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.shamsa__rotor {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: shamsaRotate 190s linear infinite;
+}
+
+.shamsa__rotor svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes shamsaRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.arch-frame,
+.card-arch-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.card-arch-top {
+  color: rgba(226, 191, 104, 0.42);
+  transition: color 0.5s ease;
+}

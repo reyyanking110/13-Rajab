@@ -1,0 +1,300 @@
+.finale {
+  position: relative;
+  isolation: isolate;
+  padding-top: clamp(5rem, 11vw, 9rem);
+  overflow: hidden;
+  background: #02140f;
+}
+
+.finale__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.finale__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - 130px);
+  object-fit: cover;
+  object-position: center 38%;
+  filter: saturate(1.06);
+}
+
+.finale__scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 44% at 50% 36%, rgba(3, 26, 20, 0.42), rgba(3, 26, 20, 0.2) 70%),
+    linear-gradient(180deg, #031a14 0%, rgba(3, 26, 20, 0.38) 14%, rgba(3, 26, 20, 0.36) 56%, rgba(2, 20, 15, 0.88) 86%, #02140f 96%);
+}
+
+.finale__container {
+  position: relative;
+  z-index: 1;
+}
+
+.finale-card-wrap {
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.finale-card {
+  position: relative;
+  padding: clamp(2.4rem, 5vw, 3.8rem) clamp(1.3rem, 5vw, 4.5rem) clamp(2.4rem, 5vw, 3.6rem);
+  border-radius: 260px 260px 28px 28px;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(20, 94, 67, 0.58), transparent 75%),
+    linear-gradient(180deg, rgba(4, 33, 25, 0.93), rgba(3, 26, 20, 0.92));
+  border: 1px solid rgba(232, 203, 120, 0.4);
+  box-shadow:
+    0 40px 110px -30px rgba(0, 0, 0, 0.85),
+    0 0 60px rgba(212, 175, 55, 0.12),
+    inset 0 1px 0 rgba(255, 245, 210, 0.18);
+  text-align: center;
+  overflow: hidden;
+}
+
+.finale-card::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border-radius: 248px 248px 20px 20px;
+  border: 1px solid rgba(226, 191, 104, 0.24);
+  pointer-events: none;
+}
+
+.finale-card__crescent {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: 0.4rem;
+  filter: drop-shadow(0 0 28px rgba(236, 197, 92, 0.35));
+}
+
+.finale-card__kicker {
+  position: relative;
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--gold-champagne);
+  margin-bottom: 0.5rem;
+}
+
+.finale-card__ar {
+  position: relative;
+  font-family: var(--font-ruqaa);
+  font-weight: 700;
+  font-size: clamp(2.5rem, 6.4vw, 4.9rem);
+  line-height: 1.8;
+  background: var(--gold-foil);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 30px rgba(232, 195, 95, 0.25)) drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5));
+  padding-inline: 0.15em;
+}
+
+.finale-card__trans {
+  position: relative;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(1.12rem, 2vw, 1.35rem);
+  color: var(--ivory-soft);
+  margin-top: 0.15rem;
+}
+
+.finale-card__rule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  margin: 1.5rem auto 1.3rem;
+}
+.finale-card__rule span {
+  width: 62px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 203, 120, 0.65));
+}
+.finale-card__rule span:last-child {
+  background: linear-gradient(90deg, rgba(232, 203, 120, 0.65), transparent);
+}
+.finale-card__rule i {
+  width: 6px;
+  height: 6px;
+  background: var(--gold-champagne);
+  transform: rotate(45deg);
+}
+
+.finale-card__title {
+  position: relative;
+  font-family: var(--font-serif);
+  font-size: clamp(1.95rem, 4.6vw, 3.35rem);
+  font-weight: 500;
+  line-height: 1.12;
+  color: var(--ivory);
+  letter-spacing: -0.01em;
+}
+.finale-card__title em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--gold-light);
+}
+
+.finale-card__wish {
+  position: relative;
+  max-width: 590px;
+  margin: 1rem auto 0;
+  font-family: var(--font-sans);
+  font-size: clamp(0.96rem, 1.5vw, 1.06rem);
+  line-height: 1.82;
+  color: var(--ivory-soft);
+}
+
+.finale-card__wish-ur {
+  position: relative;
+  max-width: 620px;
+  margin: 0.9rem auto 0;
+  font-family: var(--font-urdu);
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  line-height: 2.5;
+  color: var(--gold-pale);
+  padding: 0.2em 0 0.35em;
+}
+
+.finale-card__actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 1.8rem;
+}
+
+/* Footer */
+.footer {
+  max-width: 1080px;
+  margin: clamp(3.5rem, 7vw, 5.5rem) auto 0;
+  padding-top: 2rem;
+  padding-bottom: max(2.2rem, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(214, 178, 86, 0.2);
+}
+
+.footer__top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  text-align: center;
+}
+
+.footer__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  text-align: left;
+}
+
+.footer__star {
+  color: var(--gold-champagne);
+  flex-shrink: 0;
+}
+
+.footer__title {
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--ivory);
+  line-height: 1.2;
+}
+
+.footer__sub {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--ivory-muted);
+  margin-top: 0.2rem;
+}
+
+.footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1.4rem;
+}
+
+.footer__links a {
+  font-size: 0.84rem;
+  color: var(--ivory-soft);
+  transition: color 0.25s ease;
+}
+.footer__links a:hover {
+  color: var(--gold-light);
+}
+
+.footer__top-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--gold-champagne) !important;
+}
+
+.footer__bottom {
+  margin-top: 1.8rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid rgba(214, 178, 86, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: center;
+  color: var(--ivory-muted);
+  font-size: 0.78rem;
+}
+
+.footer__arabic {
+  font-size: 1.18rem;
+  color: var(--gold-champagne);
+  line-height: 1.9;
+}
+
+@media (min-width: 860px) {
+  .footer__top {
+    flex-direction: row;
+    text-align: left;
+  }
+  .footer__bottom {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+}
+
+@media (max-width: 639px) {
+  .finale-card {
+    border-radius: 160px 160px 24px 24px;
+    padding-top: 4.4rem;
+  }
+  .finale-card::before {
+    border-radius: 150px 150px 18px 18px;
+  }
+  .finale__actions {
+    flex-direction: column;
+  }
+  .finale-card__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .finale__btn {
+    width: 100%;
+  }
+  .finale__img {
+    object-position: 60% 35%;
+  }
+}
