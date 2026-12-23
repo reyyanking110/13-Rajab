@@ -142,7 +142,7 @@ export function DesignModule() {
             />
             <div>
               <strong>Show floating golden motes</strong>
-              <div className="irg-small-text irg-muted">Disable for Shahadat occasions or minimalist minimal-motion letters.</div>
+              <div className="irg-small-text irg-muted">Disable for minimalist, motion-reduced Wiladat letters.</div>
             </div>
           </label>
 

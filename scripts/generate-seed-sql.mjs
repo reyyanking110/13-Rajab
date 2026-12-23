@@ -1,8 +1,11 @@
 /**
- * Generates supabase/seed.sql deterministically from the verified TypeScript
+ * Generates supabase/seed.sql deterministically from the verified Wiladat-only TypeScript
  * library (src/data/eventsSeed.ts). Initial published snapshots are materialized
  * directly from irg_events by SQL jsonb_build_object using the exact LetterSnapshot schema.
  * Run from repo root: node scripts/generate-seed-sql.mjs
+ *
+ * Note: apply migrations (supabase/migrations/*) before seed.sql — they enforce
+ * category = 'Wiladat' on irg_events, irg_templates and irg_published_greetings.
  */
 import { buildSync } from 'esbuild';
 import fs from 'node:fs';
@@ -32,6 +35,9 @@ fs.unlinkSync(tmpEntry);
 fs.unlinkSync(tmpOut);
 
 const { SEED_EVENTS, SEED_TEMPLATES } = mod;
+if (SEED_EVENTS.some((e) => e.category !== 'Wiladat') || SEED_TEMPLATES.some((t) => t.category !== 'Wiladat')) {
+  throw new Error('Refusing to generate seed.sql with non-Wiladat rows.');
+}
 
 function q(val) {
   if (val === null || val === undefined) return 'NULL';
@@ -42,9 +48,10 @@ function qj(obj) {
 }
 
 const lines = [];
-lines.push(`-- Seed data for Universal Shia Islamic Events Greeting Platform (generated from src/data/eventsSeed.ts)`);
-lines.push(`-- Covers all 12 Hijri months (${SEED_EVENTS.length} verified events, 6 templates, 64 published slugs).`);
+lines.push(`-- Seed data for the Wiladat-only Shia Greeting Platform (generated from src/data/eventsSeed.ts)`);
+lines.push(`-- ${SEED_EVENTS.length} verified Wiladat (birth) events across 11 Hijri months (Muharram month 1 intentionally has no verified Wiladat), ${SEED_TEMPLATES.length} Wiladat templates.`);
 lines.push(`-- ON CONFLICT DO NOTHING preserves edits made later. Dates are Hijri month/day only — never fixed Gregorian dates.`);
+lines.push(`-- Requires Wiladat-only migrations to be applied first (category CHECK = 'Wiladat').`);
 lines.push('');
 lines.push(`INSERT INTO public.irg_settings (key, value) VALUES`);
 lines.push(`  ('website', ${qj(mod.DEFAULT_WEBSITE_SETTINGS)}),`);
@@ -77,7 +84,7 @@ const snapshotExpr = (slugExpr) =>
   `'version', 1, ` +
   `'slug', ${slugExpr}, ` +
   `'eventId', e.id::text, ` +
-  `'category', e.category, ` +
+  `'category', 'Wiladat', ` +
   `'hijriMonth', e.hijri_month, ` +
   `'hijriDay', e.hijri_day, ` +
   `'titleEn', e.title_en, ` +
@@ -91,25 +98,18 @@ const snapshotExpr = (slugExpr) =>
   `'lineEn', e.line_en, ` +
   `'calligraphyAr', e.calligraphy_ar, ` +
   `'shareText', e.share_text, ` +
-  `'shareFooterText', '', ` +
+  `'shareFooterText', COALESCE((SELECT value->>'shareFooterText' FROM public.irg_settings WHERE key = 'website'), ''), ` +
   `'showMotes', e.show_motes, ` +
   `'animationSpeed', e.animation_speed, ` +
-  `'sealedTitle', 'A Special Message Awaits You', ` +
-  `'openLabel', 'Open Letter', ` +
+  `'sealedTitle', COALESCE((SELECT value->>'defaultSealedTitle' FROM public.irg_settings WHERE key = 'website'), 'A Special Message Awaits You'), ` +
+  `'openLabel', COALESCE((SELECT value->>'openButtonLabel' FROM public.irg_settings WHERE key = 'website'), 'Open Letter'), ` +
   `'typography', e.typography, ` +
   `'calendar', jsonb_build_object('convention', 'umalqura', 'dayOffset', 0)` +
   `)`;
 
 lines.push(`INSERT INTO public.irg_published_greetings (slug, event_id, title, snapshot, is_published)`);
 lines.push(`SELECT e.slug, e.id, e.title_en, ${snapshotExpr('e.slug')}, true`);
-lines.push(`FROM public.irg_events e WHERE e.is_seed = true`);
-lines.push(`ON CONFLICT (slug) DO NOTHING;`);
-lines.push('');
-lines.push(`INSERT INTO public.irg_published_greetings (slug, event_id, title, snapshot, is_published)`);
-lines.push(
-  `SELECT '21-ramadan', e.id, 'Shahadat of Imam Ali (A.S.) (21 Ramadan)', ${snapshotExpr(`'21-ramadan'`)}, true`,
-);
-lines.push(`FROM public.irg_events e WHERE e.slug = '21-ramzan'`);
+lines.push(`FROM public.irg_events e WHERE e.is_seed = true AND e.category = 'Wiladat'`);
 lines.push(`ON CONFLICT (slug) DO NOTHING;`);
 lines.push('');
 
@@ -117,5 +117,5 @@ const outPath = path.join(root, 'supabase/seed.sql');
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, lines.join('\n'), 'utf8');
 console.log(
-  `Wrote ${outPath} (${Buffer.byteLength(lines.join('\n'))} bytes, ${SEED_EVENTS.length} events, ${SEED_TEMPLATES.length} templates, 64 published slugs).`,
+  `Wrote ${outPath} (${Buffer.byteLength(lines.join('\n'))} bytes, ${SEED_EVENTS.length} Wiladat events, ${SEED_TEMPLATES.length} Wiladat templates, ${SEED_EVENTS.length} published Wiladat links).`,
 );

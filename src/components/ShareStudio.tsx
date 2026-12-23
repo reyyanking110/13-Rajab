@@ -6,6 +6,35 @@ import { useReducedMotion } from '../hooks/useReducedMotion';
 import type { EventThemeId, LetterConfig, MotifId } from '../types/platform';
 import { getPalette } from '../data/themes';
 import { buildLetterWhatsAppText as buildLetterWhatsAppFromConfig } from '../lib/snapshot';
+import {
+  BASE_LETTER_LINES,
+  HAND_IMG_ASPECT,
+  LETTER_DEFAULT_LINES,
+  LETTER_PHASE_SCENE,
+  NIB_IMG_X,
+  NIB_IMG_Y,
+  buildLetterTiming,
+  computeHandFrame,
+  computeLetterLayout,
+  fontShorthandFor,
+  hiddenClip,
+  progressClip,
+  type LetterPhase,
+  type LineMeasure,
+  type LetterLineSpec,
+  type StageLayout,
+} from '../lib/letterTimeline';
+import {
+  VIDEO_FORMAT_OPTIONS,
+  buildVideoWhatsAppUrl,
+  canShareVideoFile,
+  exportLetterVideo,
+  isExportAbortError,
+  probeVideoExportSupport,
+  type VideoExportCapabilities,
+  type VideoExportFormat,
+  type VideoExportResult,
+} from '../lib/exportLetterVideo';
 import './ShareStudio.css';
 
 interface ShareStudioProps {
@@ -19,64 +48,13 @@ interface ShareStudioProps {
 /*  The exact three lines of the royal letter (never split into letter spans)  */
 /* -------------------------------------------------------------------------- */
 
-const ARABIC_LINE = 'سَلَامٌ عَلَيْكَ يَا أَمِيرَ الْمُؤْمِنِينَ';
-const URDU_LINE = 'ولادتِ باسعادت حضرت امام علی علیہ السلام مبارک';
-const ENGLISH_LINE = 'Wiladat-e-Mola Ali (A.S.) Mubarak';
-
-interface LetterLineSpec {
-  key: 'ar' | 'ur' | 'en';
-  text: string;
-  lang: 'ar' | 'ur' | 'en';
-  dir: 'rtl' | 'ltr';
-  capFactor: number;
-  capMax: number;
-  lineHeight: number;
-  durationMs: number;
-}
-
-const LETTER_LINES: LetterLineSpec[] = [
-  {
-    key: 'ar',
-    text: ARABIC_LINE,
-    lang: 'ar',
-    dir: 'rtl',
-    capFactor: 0.07,
-    capMax: 44,
-    lineHeight: 1.85,
-    durationMs: 2300,
-  },
-  {
-    key: 'ur',
-    text: URDU_LINE,
-    lang: 'ur',
-    dir: 'rtl',
-    capFactor: 0.058,
-    capMax: 34,
-    lineHeight: 2.35,
-    durationMs: 3000,
-  },
-  {
-    key: 'en',
-    text: ENGLISH_LINE,
-    lang: 'en',
-    dir: 'ltr',
-    capFactor: 0.06,
-    capMax: 36,
-    lineHeight: 1.42,
-    durationMs: 2200,
-  },
-];
-
-function hiddenClip(dir: 'rtl' | 'ltr'): string {
-  return dir === 'rtl' ? 'inset(-32% 0% -36% 100%)' : 'inset(-32% 100% -36% 0%)';
-}
-
-function progressClip(dir: 'rtl' | 'ltr', p: number): string {
-  if (p <= 0) return hiddenClip(dir);
-  if (p >= 1) return 'none';
-  const pct = ((1 - p) * 100).toFixed(2);
-  return dir === 'rtl' ? `inset(-32% 0% -36% ${pct}%)` : `inset(-32% ${pct}% -36% 0%)`;
-}
+const ARABIC_LINE = LETTER_DEFAULT_LINES.ar;
+const URDU_LINE = LETTER_DEFAULT_LINES.ur;
+const ENGLISH_LINE = LETTER_DEFAULT_LINES.en;
+const LETTER_LINES = BASE_LETTER_LINES;
+const computeLayout = computeLetterLayout;
+type Phase = LetterPhase;
+const PHASE_SCENE = LETTER_PHASE_SCENE;
 
 function buildLetterWhatsAppText(): string {
   const link = getSiteUrl();
@@ -84,180 +62,11 @@ function buildLetterWhatsAppText(): string {
   return link ? `${body}\n\n${link}` : body;
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Geometry & responsive layout                                               */
-/* -------------------------------------------------------------------------- */
-
-interface StageLayout {
-  vw: number;
-  vh: number;
-  envW: number;
-  envH: number;
-  env1CenterY: number;
-  envOutCenterY: number;
-  envLeft: number;
-  paperW: number;
-  paperH: number;
-  letterCenterY: number;
-  packetScale: number;
-  pktScreenH: number;
-  packetInOffsetY: number;
-  hoverCenterY: number;
-  handW: number;
-  isCompact: boolean;
-  isShort: boolean;
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${bytes} B`;
 }
-
-function flapRisePx(envH: number): number {
-  const fh = (envH * 178.56) / 372;
-  const yLocal = 0.88295 * fh;
-  const zBack = 0.4695 * fh;
-  return (yLocal * 1350) / (1350 + zBack);
-}
-
-function computeLayout(vw: number, vh: number): StageLayout {
-  const isCompact = vw < 640;
-  const isShort = vh <= 560;
-
-  // Scene 1 envelope uses exact SVG viewBox aspect (600 x 372 -> 0.62) so borders never distort
-  const envRatio = 372 / 600;
-  const copyGap = isShort ? 12 : isCompact ? 20 : 24;
-  const belowEnvH = copyGap + (isShort ? 86 : isCompact ? 140 : 168);
-  const topMin = isShort ? 8 : isCompact ? 16 : 24;
-  const botPad = isShort ? 10 : 16;
-  const envCapW = isShort ? 540 : isCompact ? 520 : 620;
-  const envSideMargin = isShort ? 40 : isCompact ? 28 : 48;
-
-  // Largest envelope height such that raised open flap (at -152deg) AND sealed copy stack both fit on screen
-  const budgetH = vh - botPad - belowEnvH - topMin;
-  let lo = 100;
-  let hi = Math.max(lo + 1, budgetH);
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2;
-    if (mid + flapRisePx(mid) <= budgetH) lo = mid;
-    else hi = mid;
-  }
-  const envW = Math.round(
-    Math.max(170, Math.min(envCapW, vw - envSideMargin, lo / envRatio)),
-  );
-  const envH = Math.round(envW * envRatio);
-
-  const envTopMin = Math.round(topMin + flapRisePx(envH));
-  const envTopMax = vh - botPad - belowEnvH - envH;
-  const idealEnvTop = Math.round((vh - (envH + belowEnvH)) / 2);
-  const env1Top =
-    envTopMin <= envTopMax
-      ? Math.max(envTopMin, Math.min(envTopMax, idealEnvTop))
-      : Math.max(6, envTopMax);
-  const env1CenterY = Math.round(env1Top + envH / 2);
-
-  // Final letter sheet (size & center reserved cleanly between close button & actions)
-  const isLandscapeShort = isShort && vw >= vh;
-  const topRes = isShort ? 50 : isCompact ? 68 : 74;
-  const bottomRes = isShort ? 68 : isCompact ? 80 : 90;
-  const letterCenterY = Math.round((topRes + (vh - bottomRes)) / 2);
-  const maxLetterH = Math.max(120, vh - topRes - bottomRes);
-  const ratio = isLandscapeShort ? 0.7 : isShort ? 0.95 : isCompact ? 1.26 : 0.92;
-  const paperCapW = isLandscapeShort ? 680 : isShort ? 600 : isCompact ? 430 : 648;
-  const paperW = Math.round(
-    Math.max(
-      160,
-      Math.min(paperCapW, vw - (isCompact ? 20 : 36), Math.floor(maxLetterH / ratio)),
-    ),
-  );
-  const paperH = Math.min(maxLetterH, Math.round(paperW * ratio));
-
-  // Folded tri-fold packet scale & tucked position inside envelope pocket
-  const pktSideGap = isShort ? 20 : isCompact ? 26 : 64;
-  const packetScale = Math.min(1, (envW - pktSideGap) / paperW);
-  const hHalf = (paperH / 6) * packetScale;
-  const uMin = Math.max(4, (envW - paperW * packetScale) / 2);
-  const vEdgeRel = (uMin / (envW / 2)) * (envH * 0.48);
-  // Starting center of folded packet sits neatly inside envelope interior (below mouth rim, inside pocket)
-  const initCenterRel = Math.min(
-    Math.max(40, envH - hHalf - 12),
-    Math.max(hHalf + 10, envH * 0.52),
-  );
-  const packetInOffsetY = Math.round(initCenterRel - envH / 2);
-  const pktScreenH = (paperH / 3) * packetScale;
-
-  // Envelope settles gently down a little while packet rises out of its pocket to hover above the V mouth
-  const envOutCenterY = Math.round(
-    Math.min(
-      vh - envH * 0.5 - (isShort ? 22 : 38),
-      env1CenterY + (isShort ? 12 : isCompact ? 40 : 92),
-    ),
-  );
-  const envOutTopTarget = envOutCenterY - envH / 2;
-  const hoverBottom = envOutTopTarget + Math.max(0, vEdgeRel - 5);
-  const hoverMin = (paperH / 12) * packetScale + (isShort ? 34 : isCompact ? 54 : 42);
-  const hoverCenterY = Math.round(Math.max(hoverMin, hoverBottom - hHalf));
-
-  const handW = Math.round(
-    Math.min(430, Math.max(isShort ? 190 : 200, paperW * (isCompact || isShort ? 0.68 : 0.68))),
-  );
-
-  return {
-    vw,
-    vh,
-    envW,
-    envH,
-    env1CenterY,
-    envOutCenterY,
-    envLeft: Math.round((vw - envW) / 2),
-    paperW,
-    paperH,
-    letterCenterY,
-    packetScale,
-    pktScreenH,
-    packetInOffsetY,
-    hoverCenterY,
-    handW,
-    isCompact,
-    isShort,
-  };
-}
-
-/* Nib tip position inside /images/hand-pen.webp (measured from cutout pixels) */
-const NIB_IMG_X = 0.0506;
-const NIB_IMG_Y = 0.6005;
-const HAND_IMG_ASPECT = 1.292;
-
-type Phase =
-  | 'sealed'
-  | 'unsealing'
-  | 'flap-open'
-  | 'sliding'
-  | 'unfolding'
-  | 'writing'
-  | 'final';
-
-const PHASE_SCENE: Record<Phase, 1 | 2 | 3 | 4 | 5> = {
-  sealed: 1,
-  unsealing: 2,
-  'flap-open': 2,
-  sliding: 3,
-  unfolding: 3,
-  writing: 4,
-  final: 5,
-};
-
-function offsetIn(el: HTMLElement, ancestor: HTMLElement): { left: number; top: number } {
-  let left = 0;
-  let top = 0;
-  let node: HTMLElement | null = el;
-  while (node && node !== ancestor) {
-    left += node.offsetLeft;
-    top += node.offsetTop;
-    node = node.offsetParent as HTMLElement | null;
-  }
-  return { left, top };
-}
-
-const easeInOutCubic = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
-const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
 
 /* -------------------------------------------------------------------------- */
 /*  Decorative SVG components (pure geometry — zero emojis)                    */
@@ -464,7 +273,6 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const lineElsRef = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
-  const mirrorElsRef = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
   const handRef = useRef<HTMLDivElement | null>(null);
   const dividerRef = useRef<HTMLDivElement | null>(null);
 
@@ -472,7 +280,11 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
   const rafRef = useRef<number | null>(null);
   const runIdRef = useRef(0);
   const progressRef = useRef<number[]>([0, 0, 0]);
-  const dividerShownRef = useRef(true);
+  const dividerShownRef = useRef(false);
+  const seqStartPerfRef = useRef(0);
+  const lastPhaseRef = useRef<Phase>('sealed');
+  const sheetRevealRef = useRef(false);
+  const measureCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const scene = PHASE_SCENE[phase];
   const paperSettled = phase === 'writing' || phase === 'final';
@@ -497,15 +309,18 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     timersRef.current.push(id);
   }, []);
 
-  /* Fit each line onto ONE single line inside the parchment gold frame */
+  /* Fit each line onto ONE single line inside the parchment gold frame.
+     Measures the real .rl-ink spans directly — zero duplicate/mirror text nodes in DOM. */
   const fitLines = useCallback(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
+    const els = lineElsRef.current;
+    if (!els[0] || !els[1] || !els[2]) return;
+
     const w = layout.paperW;
     const isCompact = layout.isCompact;
     const hairInset = layout.isShort ? 12 : isCompact ? 14 : 22;
     const hairClear = layout.isShort ? 14 : isCompact ? 14 : 28;
-    // Hairline inner width is (w - 2*hairInset); leave hairClear margin on BOTH sides inside it
     const usableW = Math.max(
       70,
       Math.min(w * 0.96 - 8, w - hairInset * 2 - hairClear * 2),
@@ -513,23 +328,18 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
 
     const scaleFactors = hasLetterConfig ? [arScale, urScale, enScale] : [1, 1, 1];
     const rawSizes = lineSpecs.map((spec, i) => {
-      const mirror = mirrorElsRef.current[i];
+      const el = els[i];
       const cap = Math.min(spec.capMax, w * spec.capFactor) * scaleFactors[i];
-      if (!mirror) return cap;
-      mirror.style.fontSize = `${cap}px`;
-      const natural = mirror.offsetWidth;
+      if (!el) return cap;
+      el.style.fontSize = `${cap}px`;
+      const natural = el.offsetWidth;
       if (!natural || natural <= 0) return cap;
       return Math.min(cap, (cap * usableW) / natural);
     });
 
-    // Also verify the vertical stack (lines + emblem + gold divider) fits inside letter content box
     const innerContentH = layout.paperH - Math.round(layout.paperW * 0.09);
     const availInnerH = innerContentH * 0.96;
-    const emblemTotalH = layout.isShort
-      ? 24 + 4
-      : isCompact
-        ? 36 + 10
-        : 52 + 16;
+    const emblemTotalH = layout.isShort ? 24 + 4 : isCompact ? 36 + 10 : 52 + 16;
     const dividerBlockH = layout.isShort ? 30 : isCompact ? 44 : 60;
     const extraH = emblemTotalH + dividerBlockH;
     const neededH =
@@ -544,15 +354,15 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     }
     const next = rawSizes.map((s, i) => {
       let sz = Math.floor(s * factor * 10) / 10;
-      const mirror = mirrorElsRef.current[i];
-      if (mirror) {
-        // Verify actual rendered advance width at the exact rounded size (matches .rl-ink typography)
+      const el = els[i];
+      if (el) {
         for (let guard = 0; guard < 80; guard++) {
-          mirror.style.fontSize = `${sz}px`;
-          if (mirror.offsetWidth <= usableW || sz <= 6) break;
+          el.style.fontSize = `${sz}px`;
+          if (el.offsetWidth <= usableW || sz <= 6) break;
           sz = Math.round((sz - 0.2) * 10) / 10;
         }
       }
+      if (el) el.style.fontSize = `${sz}px`;
       return sz;
     });
     setFontSizes((prev) =>
@@ -562,7 +372,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     );
   }, [layout.paperH, layout.paperW, layout.isCompact, layout.isShort, lineSpecs, effLineHeights, hasLetterConfig, arScale, urScale, enScale]);
 
-  // Load calligraphy fonts early so measurements & strokes are exact
+  // Load calligraphy fonts early so measurements & strokes are exact (never restarts writing!)
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -602,370 +412,440 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     if (open) fitLines();
   }, [open, layout.paperW, layout.paperH, fitLines]);
 
-  /* Measure line boxes in pure layout px inside .letter-sheet (exact alphabetic baseline) */
-  const measureLineTargets = useCallback(() => {
+  /* Measure live ink boxes in local sheet CSS pixels (exact alphabetic baseline from canvas metrics) */
+  const measureLineTargets = useCallback((): LineMeasure[] => {
     const sheet = sheetRef.current;
-    if (!sheet) return null;
-    const canvas =
-      typeof document !== 'undefined' ? document.createElement('canvas') : null;
-    const ctx = canvas ? canvas.getContext('2d') : null;
+    const PW = layout.paperW;
+    const PH = layout.paperH;
+    if (!sheet) {
+      return lineSpecs.map((spec, i) => {
+        const w = PW * 0.72;
+        const left = (PW - w) / 2;
+        const h = spec.lineHeight * (fontSizes[i] || 32);
+        const top = PH * 0.28 + i * (h + 40);
+        const baselineFromTop = h * 0.68;
+        return {
+          left,
+          right: left + w,
+          w,
+          top,
+          h,
+          nibY: top + baselineFromTop,
+          baselineFromTop,
+          dir: spec.dir,
+          key: spec.key,
+          fontSize: fontSizes[i] || 32,
+        };
+      });
+    }
+    const sr = sheet.getBoundingClientRect();
+    const k = sr.width > 0 ? PW / sr.width : 1;
+    if (!measureCanvasRef.current) {
+      measureCanvasRef.current = document.createElement('canvas');
+    }
+    const ctx = measureCanvasRef.current.getContext('2d');
+
     return lineSpecs.map((spec, i) => {
       const el = lineElsRef.current[i];
-      if (!el) {
-        return {
-          left: 40,
-          right: layout.paperW - 40,
-          w: layout.paperW - 80,
-          nibY: 140 + i * 120,
-          dir: spec.dir,
-          h: 40,
-          top: 100 + i * 120,
-        };
-      }
-      const pos = offsetIn(el, sheet);
-      const w = el.offsetWidth || layout.paperW * 0.6;
-      const h = el.offsetHeight || spec.lineHeight * fontSizes[i];
-      const top = pos.top;
       const fs = fontSizes[i] || 32;
-      let baselineFromTop = h * (spec.key === 'ar' ? 0.64 : spec.key === 'ur' ? 0.78 : 0.72);
+      let left = PW * 0.1;
+      let w = PW * 0.8;
+      let top = PH * 0.25 + i * 120;
+      let h = spec.lineHeight * fs;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        left = (r.left - sr.left) * k;
+        w = (r.width || el.offsetWidth) * k || w;
+        top = (r.top - sr.top) * k;
+        h = (r.height || el.offsetHeight) * k || h;
+      }
+      let baselineFromTop =
+        h * (spec.key === 'ar' ? 0.64 : spec.key === 'ur' ? 0.78 : 0.72);
       if (ctx) {
-        const fontSpec =
-          spec.key === 'ar'
-            ? `700 ${fs}px "Amiri"`
-            : spec.key === 'ur'
-              ? `400 ${fs}px "Noto Nastaliq Urdu"`
-              : `italic 600 ${fs}px "Cormorant Garamond Variable"`;
-        ctx.font = fontSpec;
+        ctx.save();
+        ctx.font = fontShorthandFor(spec.key, fs);
         ctx.direction = spec.dir;
         const m = ctx.measureText(spec.text);
+        ctx.restore();
         const fbAsc = m.fontBoundingBoxAscent || fs * 1.1;
         const fbDesc = m.fontBoundingBoxDescent || fs * 0.35;
-        if (fbAsc + fbDesc > 0) {
-          baselineFromTop = (h - (fbAsc + fbDesc)) / 2 + fbAsc;
-        }
+        if (fbAsc + fbDesc > 0) baselineFromTop = (h - (fbAsc + fbDesc)) / 2 + fbAsc;
       }
       return {
-        left: pos.left,
-        right: pos.left + w,
+        left,
+        right: left + w,
         w,
+        top,
+        h,
         nibY: top + baselineFromTop,
         baselineFromTop,
         dir: spec.dir,
-        h,
-        top,
+        key: spec.key,
+        fontSize: fs,
       };
     });
-  }, [layout.paperW, fontSizes, lineSpecs]);
+  }, [layout.paperW, layout.paperH, fontSizes, lineSpecs]);
 
-  /* Handwriting choreography (requestAnimationFrame -> DOM refs, zero re-renders) */
-  const startHandwriting = useCallback(
-    (runId: number) => {
-      const run = () => {
-        if (runIdRef.current !== runId || !open) return;
-        const sheet = sheetRef.current;
-        const hand = handRef.current;
-        if (!sheet || !hand) {
-          setPhase('final');
-          return;
-        }
+  const measureRef = useRef(measureLineTargets);
+  const lineSpecsRef = useRef(lineSpecs);
+  useEffect(() => {
+    measureRef.current = measureLineTargets;
+  }, [measureLineTargets]);
+  useEffect(() => {
+    lineSpecsRef.current = lineSpecs;
+  }, [lineSpecs]);
 
-        const lines = measureLineTargets();
-        if (!lines) {
-          setPhase('final');
-          return;
-        }
+  const applyHiddenInk = useCallback(() => {
+    progressRef.current = [0, 0, 0];
+    dividerShownRef.current = false;
+    if (dividerRef.current) dividerRef.current.style.opacity = '0';
+    lineSpecsRef.current.forEach((spec, i) => {
+      const el = lineElsRef.current[i];
+      if (el) el.style.clipPath = hiddenClip(spec.dir);
+      const row = el?.closest('.rl-line');
+      if (row) row.setAttribute('data-progress', '0');
+    });
+  }, []);
 
-        progressRef.current = [0, 0, 0];
-        dividerShownRef.current = false;
-        if (dividerRef.current) dividerRef.current.style.opacity = '0';
-        lineSpecs.forEach((spec, i) => {
-          const el = lineElsRef.current[i];
-          if (el) el.style.clipPath = hiddenClip(spec.dir);
-          el?.closest('.rl-line')?.setAttribute('data-progress', '0');
-        });
+  const applyFinalInk = useCallback(() => {
+    progressRef.current = [1, 1, 1];
+    dividerShownRef.current = true;
+    if (dividerRef.current) dividerRef.current.style.opacity = '1';
+    lineSpecsRef.current.forEach((_, i) => {
+      const el = lineElsRef.current[i];
+      if (el) el.style.clipPath = 'none';
+      const row = el?.closest('.rl-line');
+      if (row) row.setAttribute('data-progress', '1');
+    });
+  }, []);
 
-        // Pen nib rides the alphabetic baseline (Nastaliq drifts subtly down-left along the cascade)
-        const yAt = (idx: number, p: number) => {
-          const t = lines[idx];
-          if (lineSpecs[idx].key === 'ur') {
-            const fs = fontSizes[idx] || 28;
-            return t.nibY - fs * 0.06 + p * fs * 0.15;
-          }
-          return t.nibY;
-        };
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (phase === 'final') applyFinalInk();
+    else applyHiddenInk();
+  }, [open, phase, applyFinalInk, applyHiddenInk]);
 
-        const xAt = (idx: number, p: number) => {
-          const t = lines[idx];
-          return t.dir === 'rtl' ? t.right - p * t.w : t.left + p * t.w;
-        };
-
-        type Seg =
-          | { kind: 'enter'; dur: number; fromX: number; fromY: number; toX: number; toY: number }
-          | { kind: 'move'; dur: number; fromLine: number; toLine: number; fromX: number; fromY: number; toX: number; toY: number }
-          | { kind: 'write'; dur: number; line: number }
-          | { kind: 'exit'; dur: number; fromX: number; fromY: number; toX: number; toY: number };
-
-        const lastIdx = lineSpecs.length - 1;
-        const exitX = layout.paperW + layout.handW * 0.62;
-        const exitY = layout.paperH + 150;
-
-        const segs: Seg[] = [
-          {
-            kind: 'enter',
-            dur: scaleMs(layout.isShort ? 800 : 1050),
-            fromX: layout.paperW + layout.handW * 0.45,
-            fromY: lines[0].nibY + 90,
-            toX: xAt(0, 0),
-            toY: yAt(0, 0),
-          },
-        ];
-        lineSpecs.forEach((spec, i) => {
-          segs.push({ kind: 'write', dur: scaleMs(spec.durationMs), line: i });
-          if (i < lastIdx) {
-            segs.push({
-              kind: 'move',
-              dur: scaleMs(layout.isShort ? 280 : 370),
-              fromLine: i,
-              toLine: i + 1,
-              fromX: xAt(i, 1),
-              fromY: yAt(i, 1),
-              toX: xAt(i + 1, 0),
-              toY: yAt(i + 1, 0),
-            });
-          }
-        });
-        segs.push({
-          kind: 'exit',
-          dur: scaleMs(1050),
-          fromX: xAt(lastIdx, 1),
-          fromY: yAt(lastIdx, 1),
-          toX: exitX,
-          toY: exitY,
-        });
-
-        const totalDur = segs.reduce((acc, s) => acc + s.dur, 0);
-        let elapsed = 0;
-        let lastTs: number | null = null;
-        let ltrPenMode = false;
-        hand.classList.remove('is-ltr-pen');
-
-        const finishAll = () => {
-          lineSpecs.forEach((_, i) => {
-            const el = lineElsRef.current[i];
-            if (el) el.style.clipPath = 'none';
-            el?.closest('.rl-line')?.setAttribute('data-progress', '1');
-            progressRef.current[i] = 1;
-          });
-          dividerShownRef.current = true;
-          if (dividerRef.current) dividerRef.current.style.opacity = '1';
-          setPhase('final');
-        };
-
-        const frame = (ts: number) => {
-          if (runIdRef.current !== runId) return;
-          if (lastTs === null) lastTs = ts;
-          const dt = Math.min(80, ts - lastTs);
-          lastTs = ts;
-          elapsed += dt;
-
-          if (elapsed >= totalDur) {
-            finishAll();
-            return;
-          }
-
-          // Absolute-time lookup (robust even on dropped frames)
-          let acc = 0;
-          let curIdx = segs.length - 1;
-          let localT = 1;
-          for (let i = 0; i < segs.length; i++) {
-            if (elapsed < acc + segs[i].dur) {
-              curIdx = i;
-              localT = Math.max(0, Math.min(1, (elapsed - acc) / segs[i].dur));
-              break;
-            }
-            acc += segs[i].dur;
-          }
-          const seg = segs[curIdx];
-
-          let hx = 0;
-          let hy = 0;
-          let rot = 0;
-          let op = 1;
-
-          if (seg.kind === 'enter') {
-            const e = easeOutQuart(localT);
-            hx = seg.fromX + (seg.toX - seg.fromX) * e;
-            hy = seg.fromY + (seg.toY - seg.fromY) * e + Math.sin(localT * Math.PI) * -14;
-            rot = 12 * (1 - easeInOutCubic(localT));
-            op = Math.min(1, localT / 0.35);
-          } else if (seg.kind === 'move') {
-            const e = easeInOutCubic(localT);
-            hx = seg.fromX + (seg.toX - seg.fromX) * e;
-            hy =
-              seg.fromY +
-              (seg.toY - seg.fromY) * e -
-              Math.sin(localT * Math.PI) * 22;
-            rot = -3 * Math.sin(localT * Math.PI);
-            op = 1;
-          } else if (seg.kind === 'write') {
-            // Monotonic eased cadence (pen never moves backwards over ink)
-            const p = 0.8 * localT + 0.2 * easeInOutSine(localT);
-            const li = seg.line;
-            progressRef.current[li] = p;
-            const clipEl = lineElsRef.current[li];
-            if (clipEl) {
-              clipEl.style.clipPath = progressClip(lineSpecs[li].dir, p);
-              clipEl
-                .closest('.rl-line')
-                ?.setAttribute('data-progress', p.toFixed(3));
-            }
-            hx = xAt(li, p);
-            hy = yAt(li, p) + Math.sin(localT * Math.PI * 22) * 2.4;
-            rot = Math.sin(localT * Math.PI * 16) * 2.4;
-            op = 1;
-          } else {
-            const e = easeInOutCubic(localT);
-            hx = seg.fromX + (seg.toX - seg.fromX) * e;
-            hy = seg.fromY + (seg.toY - seg.fromY) * e;
-            rot = 10 * e;
-            op = Math.max(0, 1 - localT / 0.72);
-          }
-
-          // RTL lines use mirrored photorealistic cutout (hand on left) so fresh ink on right is never covered
-          const wantLtr =
-            seg.kind === 'write'
-              ? lineSpecs[seg.line].dir === 'ltr'
-              : seg.kind === 'move'
-                ? localT >= 0.5
-                  ? lineSpecs[seg.toLine].dir === 'ltr'
-                  : lineSpecs[seg.fromLine].dir === 'ltr'
-                : seg.kind === 'exit'
-                  ? lineSpecs[lastIdx].dir === 'ltr'
-                  : lineSpecs[0].dir === 'ltr';
-          if (wantLtr !== ltrPenMode) {
-            ltrPenMode = wantLtr;
-            hand.classList.toggle('is-ltr-pen', wantLtr);
-          }
-
-          // Gold divider blooms softly once Urdu line is nearly complete (never under descending ink)
-          const showDivider = progressRef.current[1] > 0.92;
-          if (showDivider !== dividerShownRef.current) {
-            dividerShownRef.current = showDivider;
-            if (dividerRef.current) dividerRef.current.style.opacity = showDivider ? '1' : '0';
-          }
-
-          hand.style.transform = `translate3d(${hx.toFixed(2)}px, ${hy.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
-          hand.style.opacity = op.toFixed(3);
-          hand.dataset.phaseKind = seg.kind;
-          hand.dataset.lineIndex = seg.kind === 'write' ? String(seg.line) : '-1';
-
-          rafRef.current = requestAnimationFrame(frame);
-        };
-
-        rafRef.current = requestAnimationFrame(frame);
-      };
-
-      // Small beat to admire the illuminated blank parchment before the hand arrives
-      schedule(scaleMs(380), run);
-    },
-    [
-      layout.paperH,
-      layout.paperW,
-      layout.handW,
-      layout.isShort,
-      fontSizes,
-      measureLineTargets,
-      open,
-      schedule,
-      scaleMs,
-    ],
-  );
-
-  /* Master sequence runner */
+  /* Master sequence: one absolute rAF clock drives phases, sheet reveal, ink & hand together. */
   const startCinematicSequence = useCallback(() => {
     clearTimersAndRaf();
     runIdRef.current += 1;
     const runId = runIdRef.current;
 
     if (reducedMotion) {
+      sheetRevealRef.current = true;
       setSheetReveal(true);
+      lastPhaseRef.current = 'final';
+      applyFinalInk();
       setPhase('final');
-      dividerShownRef.current = true;
-      if (dividerRef.current) dividerRef.current.style.opacity = '1';
       return;
     }
 
+    const timing = buildLetterTiming({
+      isShort: layout.isShort,
+      animSpeed,
+      isCustom: hasLetterConfig,
+    });
+    seqStartPerfRef.current = performance.now();
+    lastPhaseRef.current = 'unsealing';
+    sheetRevealRef.current = false;
     setSheetReveal(false);
-    progressRef.current = [0, 0, 0];
-    dividerShownRef.current = false;
-    if (dividerRef.current) dividerRef.current.style.opacity = '0';
-    lineSpecs.forEach((spec, i) => {
-      const el = lineElsRef.current[i];
-      if (el) el.style.clipPath = hiddenClip(spec.dir);
-      el?.closest('.rl-line')?.setAttribute('data-progress', '0');
-    });
-
+    applyHiddenInk();
     setPhase('unsealing');
-    schedule(scaleMs(580), () => {
+
+    const tick = (ts: number) => {
       if (runIdRef.current !== runId) return;
-      setPhase('flap-open');
-    });
-    schedule(scaleMs(2050), () => {
-      if (runIdRef.current !== runId) return;
-      setPhase('sliding');
-    });
-    schedule(scaleMs(3580), () => {
-      if (runIdRef.current !== runId) return;
-      setPhase('unfolding');
-    });
-    schedule(scaleMs(4960), () => {
-      if (runIdRef.current !== runId) return;
-      setSheetReveal(true);
-    });
-    schedule(scaleMs(5460), () => {
-      if (runIdRef.current !== runId) return;
-      setPhase('writing');
-      startHandwriting(runId);
-    });
-  }, [clearTimersAndRaf, reducedMotion, schedule, startHandwriting, scaleMs]);
+      const t = Math.max(0, ts - seqStartPerfRef.current);
+
+      let nextPhase: Phase = 'unsealing';
+      if (t >= timing.tHandEnd) nextPhase = 'final';
+      else if (t >= timing.tWriting) nextPhase = 'writing';
+      else if (t >= timing.tUnfolding) nextPhase = 'unfolding';
+      else if (t >= timing.tSliding) nextPhase = 'sliding';
+      else if (t >= timing.tFlapOpen) nextPhase = 'flap-open';
+
+      if (nextPhase !== lastPhaseRef.current) {
+        lastPhaseRef.current = nextPhase;
+        setPhase(nextPhase);
+      }
+
+      if (t >= timing.tSheetReveal && !sheetRevealRef.current) {
+        sheetRevealRef.current = true;
+        setSheetReveal(true);
+      }
+
+      if (t >= timing.tWriting && t < timing.tHandEnd) {
+        const measures = measureRef.current();
+        const space = {
+          paperRight: layout.paperW,
+          paperBottom: layout.paperH,
+          handW: layout.handW,
+          isShort: layout.isShort,
+        };
+        const hf = computeHandFrame(t, timing, measures, space);
+        lineSpecsRef.current.forEach((spec, i) => {
+          const el = lineElsRef.current[i];
+          if (el) el.style.clipPath = progressClip(spec.dir, hf.progress[i]);
+          const row = el?.closest('.rl-line');
+          if (row) row.setAttribute('data-progress', hf.progressAttr[i]);
+        });
+        const showDiv = hf.progress[1] > 0.92;
+        dividerShownRef.current = showDiv;
+        if (dividerRef.current) dividerRef.current.style.opacity = showDiv ? '1' : '0';
+
+        const hand = handRef.current;
+        if (hand) {
+          hand.style.transform = `translate3d(${hf.hx.toFixed(2)}px, ${hf.hy.toFixed(2)}px, 0) rotate(${hf.rot.toFixed(2)}deg)`;
+          hand.style.opacity = hf.opacity.toFixed(3);
+          hand.dataset.phaseKind = hf.kind;
+          hand.dataset.lineIndex = String(hf.lineIndex);
+          hand.classList.toggle('is-ltr-pen', hf.ltrPen);
+        }
+      }
+
+      if (t < timing.tHandEnd) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        rafRef.current = null;
+        lastPhaseRef.current = 'final';
+        applyFinalInk();
+        setPhase('final');
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }, [clearTimersAndRaf, reducedMotion, applyHiddenInk, applyFinalInk, layout.isShort, layout.paperW, layout.paperH, layout.handW, animSpeed, hasLetterConfig]);
 
   const jumpToFinal = useCallback(() => {
     clearTimersAndRaf();
     runIdRef.current += 1;
+    lastPhaseRef.current = 'final';
+    sheetRevealRef.current = true;
     setSheetReveal(true);
+    applyFinalInk();
     setPhase('final');
-    dividerShownRef.current = true;
-    if (dividerRef.current) dividerRef.current.style.opacity = '1';
-    lineSpecs.forEach((_, i) => {
-      const el = lineElsRef.current[i];
-      if (el) el.style.clipPath = 'none';
-      el?.closest('.rl-line')?.setAttribute('data-progress', '1');
-    });
-  }, [clearTimersAndRaf]);
+  }, [clearTimersAndRaf, applyFinalInk]);
 
   const handleOpenLetter = useCallback(() => {
     if (phase !== 'sealed') return;
     startCinematicSequence();
   }, [phase, startCinematicSequence]);
 
+  /* Video export modal state & handlers */
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [videoFormat, setVideoFormat] = useState<VideoExportFormat>('mp4');
+  const [videoStage, setVideoStage] = useState<'idle' | 'rendering' | 'done' | 'cancelled' | 'error'>('idle');
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoStageLabel, setVideoStageLabel] = useState('');
+  const [videoError, setVideoError] = useState('');
+  const [videoResult, setVideoResult] = useState<VideoExportResult | null>(null);
+  const [videoResultUrl, setVideoResultUrl] = useState('');
+  const [videoCaps, setVideoCaps] = useState<VideoExportCapabilities | null>(null);
+  const [videoShareNote, setVideoShareNote] = useState('');
+
+  const videoModalOpenRef = useRef(false);
+  const videoAbortRef = useRef<AbortController | null>(null);
+  const videoModalBoxRef = useRef<HTMLDivElement | null>(null);
+  const videoUrlRef = useRef('');
+
+  const clearVideoResult = useCallback(() => {
+    if (videoUrlRef.current) {
+      URL.revokeObjectURL(videoUrlRef.current);
+      videoUrlRef.current = '';
+    }
+    setVideoResult(null);
+    setVideoResultUrl('');
+  }, []);
+
+  const closeVideoModal = useCallback(() => {
+    videoModalOpenRef.current = false;
+    const ac = videoAbortRef.current;
+    if (ac) ac.abort();
+    videoAbortRef.current = null;
+    setVideoModalOpen(false);
+    setVideoStage('idle');
+    setVideoProgress(0);
+    clearVideoResult();
+  }, [clearVideoResult]);
+
+  const openVideoModal = useCallback(() => {
+    clearVideoResult();
+    setVideoStage('idle');
+    setVideoProgress(0);
+    setVideoError('');
+    setVideoStageLabel('');
+    videoModalOpenRef.current = true;
+    setVideoModalOpen(true);
+    probeVideoExportSupport()
+      .then((caps) => setVideoCaps(caps))
+      .catch(() => {});
+  }, [clearVideoResult]);
+
+  useEffect(() => {
+    if (!open && videoModalOpenRef.current) {
+      videoModalOpenRef.current = false;
+      videoAbortRef.current?.abort();
+      videoAbortRef.current = null;
+      setVideoModalOpen(false);
+      clearVideoResult();
+    }
+  }, [open, clearVideoResult]);
+
+  useEffect(() => {
+    return () => {
+      videoAbortRef.current?.abort();
+      if (videoUrlRef.current) {
+        URL.revokeObjectURL(videoUrlRef.current);
+        videoUrlRef.current = '';
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!videoModalOpen) return;
+    const t = window.setTimeout(() => {
+      const first = videoModalBoxRef.current?.querySelector<HTMLElement>(
+        'button:not([disabled]), a[href]',
+      );
+      first?.focus();
+    }, 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeVideoModal();
+        return;
+      }
+      if (e.key !== 'Tab' || !videoModalBoxRef.current) return;
+      const items = Array.from(
+        videoModalBoxRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href]',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [videoModalOpen, closeVideoModal]);
+
+  const startVideoExport = useCallback(async () => {
+    videoAbortRef.current?.abort();
+    clearVideoResult();
+    setVideoStage('rendering');
+    setVideoProgress(0);
+    setVideoError('');
+    setVideoStageLabel('Preparing calligraphy fonts');
+    const ac = new AbortController();
+    videoAbortRef.current = ac;
+
+    try {
+      const result = await exportLetterVideo({
+        format: videoFormat,
+        letterConfig,
+        signal: ac.signal,
+        onProgress: (ratio, label) => {
+          if (ac.signal.aborted) return;
+          setVideoProgress(Math.max(0, Math.min(100, Math.floor(ratio * 100))));
+          setVideoStageLabel(label);
+        },
+      });
+      if (ac.signal.aborted) return;
+      if (!result || !result.blob || result.blob.size <= 0) {
+        throw new Error('Export finished without producing video data. Please try another format.');
+      }
+      const url = URL.createObjectURL(result.blob);
+      videoUrlRef.current = url;
+      setVideoResult(result);
+      setVideoResultUrl(url);
+      setVideoProgress(100);
+      setVideoStageLabel('Complete');
+      setVideoStage('done');
+    } catch (err) {
+      if (isExportAbortError(err) || ac.signal.aborted) {
+        clearVideoResult();
+        setVideoProgress(0);
+        setVideoStageLabel('Cancelled');
+        setVideoStage('cancelled');
+        return;
+      }
+      clearVideoResult();
+      setVideoError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Video export failed. Please try another format.',
+      );
+      setVideoStage('error');
+    } finally {
+      if (videoAbortRef.current === ac) videoAbortRef.current = null;
+    }
+  }, [videoFormat, letterConfig, clearVideoResult]);
+
+  const handleCancelVideoExport = useCallback(() => {
+    videoAbortRef.current?.abort();
+  }, []);
+
+  const canWebShareThisVideo = useMemo(() => {
+    if (videoStage !== 'done' || !videoResult || !videoResult.blob || videoResult.blob.size <= 0) return false;
+    try {
+      const file = new File([videoResult.blob], videoResult.filename, { type: videoResult.mimeType });
+      return canShareVideoFile(file);
+    } catch {
+      return false;
+    }
+  }, [videoStage, videoResult]);
+
+  const handleShareVideoFile = useCallback(async () => {
+    if (!videoResult || !videoResult.blob || videoResult.blob.size === 0) return;
+    const file = new File([videoResult.blob], videoResult.filename, { type: videoResult.mimeType });
+    if (!canShareVideoFile(file)) {
+      setVideoShareNote(
+        'Direct video file sharing is not supported in this browser right now. Use Download video to save the file, then attach it in your app.',
+      );
+      return;
+    }
+    try {
+      await navigator.share({
+        files: [file],
+        title: letterConfig?.titleEn || 'Royal Wiladat Letter',
+        text: 'A blessed Wiladat greeting for you',
+      });
+    } catch (err) {
+      if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') {
+        setVideoShareNote('Share sheet dismissed — your video is still ready below.');
+      } else {
+        setVideoShareNote('The browser could not complete video sharing. Use Download video to save the file.');
+      }
+    }
+  }, [videoResult, letterConfig?.titleEn]);
+
   const handleReplay = useCallback(() => {
+    if (videoModalOpenRef.current) {
+      closeVideoModal();
+    }
     clearTimersAndRaf();
     runIdRef.current += 1;
     if (reducedMotion) {
       jumpToFinal();
       return;
     }
+    lastPhaseRef.current = 'sealed';
+    sheetRevealRef.current = false;
     setSheetReveal(false);
     setPhase('sealed');
-    progressRef.current = [0, 0, 0];
-    dividerShownRef.current = true;
-    lineSpecs.forEach((spec, i) => {
-      const el = lineElsRef.current[i];
-      if (el) el.style.clipPath = hiddenClip(spec.dir);
-      el?.closest('.rl-line')?.setAttribute('data-progress', '0');
-    });
+    applyHiddenInk();
     schedule(scaleMs(340), () => startCinematicSequence());
-  }, [clearTimersAndRaf, jumpToFinal, reducedMotion, schedule, startCinematicSequence, scaleMs]);
+  }, [closeVideoModal, clearTimersAndRaf, jumpToFinal, reducedMotion, applyHiddenInk, schedule, scaleMs, startCinematicSequence]);
 
   // Reduced motion switched on mid-sequence -> settle immediately in final letter
   useEffect(() => {
@@ -980,9 +860,18 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
 
     clearTimersAndRaf();
     runIdRef.current += 1;
+    lastPhaseRef.current = 'sealed';
+    sheetRevealRef.current = false;
     setPhase('sealed');
     setSheetReveal(false);
     progressRef.current = [0, 0, 0];
+    dividerShownRef.current = false;
+    if (dividerRef.current) dividerRef.current.style.opacity = '0';
+    lineSpecsRef.current.forEach((spec, i) => {
+      const el = lineElsRef.current[i];
+      if (el) el.style.clipPath = hiddenClip(spec.dir);
+      el?.closest('.rl-line')?.setAttribute('data-progress', '0');
+    });
 
     prevFocusRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
@@ -993,6 +882,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     }, 80);
 
     const onKey = (e: KeyboardEvent) => {
+      if (videoModalOpenRef.current) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -1141,7 +1031,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
         aria-labelledby="rl-dialog-title"
       >
         <h2 id="rl-dialog-title" className="sr-only">
-          {lineEnText}
+          Royal Wiladat Letter
         </h2>
 
         {/* Ambient room atmosphere & soft candlelight */}
@@ -1405,13 +1295,12 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                 </div>
 
                 <div className="rl-lines">
-                  {/* Line 1 — Arabic */}
                   <div
                     className="rl-line rl-line--ar"
                     dir="rtl"
                     lang="ar"
                     data-line="ar"
-                    data-progress={paperSettled ? '1' : '0'}
+                    data-progress="0"
                   >
                     <span
                       ref={(el) => {
@@ -1421,20 +1310,18 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                       style={{
                         fontSize: `${fontSizes[0]}px`,
                         lineHeight: effLineHeights[0],
-                        ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
                       {lineSpecs[0].text}
                     </span>
                   </div>
 
-                  {/* Line 2 — Urdu Nastaliq */}
                   <div
                     className="rl-line rl-line--ur"
                     dir="rtl"
                     lang="ur"
                     data-line="ur"
-                    data-progress={paperSettled ? '1' : '0'}
+                    data-progress="0"
                   >
                     <span
                       ref={(el) => {
@@ -1444,14 +1331,12 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                       style={{
                         fontSize: `${fontSizes[1]}px`,
                         lineHeight: effLineHeights[1],
-                        ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
                       {lineSpecs[1].text}
                     </span>
                   </div>
 
-                  {/* Gold divider */}
                   <div
                     ref={dividerRef}
                     className="rl-letter-divider"
@@ -1481,13 +1366,12 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                     </svg>
                   </div>
 
-                  {/* Line 3 — English */}
                   <div
                     className="rl-line rl-line--en"
                     dir="ltr"
                     lang="en"
                     data-line="en"
-                    data-progress={paperSettled ? '1' : '0'}
+                    data-progress="0"
                   >
                     <span
                       ref={(el) => {
@@ -1497,7 +1381,6 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                       style={{
                         fontSize: `${fontSizes[2]}px`,
                         lineHeight: effLineHeights[2],
-                        ...(paperSettled ? { clipPath: 'none' } : {}),
                       }}
                     >
                       {lineSpecs[2].text}
@@ -1506,30 +1389,16 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                 </div>
               </div>
 
-              {/* Hidden mirrors for measuring natural line width at cap font size */}
-              <div className="rl-measure-layer" aria-hidden="true">
-                {lineSpecs.map((spec, i) => (
-                  <span
-                    key={spec.key}
-                    ref={(el) => {
-                      mirrorElsRef.current[i] = el;
-                    }}
-                    className={`rl-mirror rl-mirror--${spec.key}`}
-                    dir={spec.dir}
-                    lang={spec.lang}
-                  >
-                    {spec.text}
-                  </span>
-                ))}
-              </div>
-
               {/* Realistic writing hand holding golden fountain pen (Scene 4 only) */}
               {phase === 'writing' && !reducedMotion && (
                 <div
                   ref={handRef}
                   className="rl-writing-hand"
                   aria-hidden="true"
+                  data-phase-kind="idle"
+                  data-line-index="-1"
                   style={{
+                    opacity: 0,
                     ['--hand-w' as string]: `${layout.handW}px`,
                     ['--hand-h' as string]: `${handH}px`,
                   }}
@@ -1678,11 +1547,11 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                   fontWeight: 700,
                   fontSize: `${Math.max(16, Math.round(layout.envW * 0.048))}px`,
                   lineHeight: 1.6,
-                  color: pal?.isMourning ? '#E2CE96' : '#7B5B18',
+                  color: '#7B5B18',
                   whiteSpace: 'nowrap',
                   letterSpacing: 'normal',
                   pointerEvents: 'none',
-                  textShadow: pal?.isMourning ? '0 1px 2px rgba(0,0,0,0.5)' : '0 1px 0 rgba(255,252,242,0.7)',
+                  textShadow: '0 1px 0 rgba(255,252,242,0.7)',
                 }}
               >
                 {letterConfig.calligraphyAr}
@@ -1970,9 +1839,306 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
           </button>
         )}
 
+        {phase === 'final' && (
+          <button
+            type="button"
+            className="rl-video-entry"
+            data-testid="video-entry-btn"
+            onClick={openVideoModal}
+            aria-haspopup="dialog"
+            aria-label="Save or share animated video"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <rect x="3" y="5" width="13" height="14" rx="2.5" />
+              <path d="M16 10.2 21 7v10l-5-3.2" />
+            </svg>
+            <span>Save video</span>
+          </button>
+        )}
+
         <span className="sr-only" aria-live="polite">
-          {phase === 'final' ? `${lineSpecs[0].text}. ${lineSpecs[1].text}. ${lineSpecs[2].text}` : ''}
+          {phase === 'final' ? 'Letter ready to read and share' : ''}
         </span>
+
+        {videoModalOpen && (
+          <div className="rlv-backdrop" onMouseDown={(e) => e.stopPropagation()}>
+            <div
+              ref={videoModalBoxRef}
+              className="rlv-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={`${uid}-video-modal-title`}
+              data-testid="video-modal"
+            >
+              <div className="rlv-head">
+                <h3 id={`${uid}-video-modal-title`} className="rlv-title">
+                  Animated Letter Video
+                </h3>
+                <button
+                  type="button"
+                  className="rlv-close"
+                  aria-label="Close video export"
+                  onClick={closeVideoModal}
+                  data-testid="video-modal-close"
+                >
+                  <CloseIcon size={18} />
+                </button>
+              </div>
+
+              {videoStage === 'idle' && (
+                <>
+                  <p className="rlv-sub">
+                    Exports the real animated letter — wax seal, envelope opening, unfolding parchment,
+                    all three greetings written in calligraphy and a clean final hold.
+                  </p>
+                  <div className="rlv-options" role="group" aria-label="Choose video format">
+                    {VIDEO_FORMAT_OPTIONS.map((opt) => {
+                      const capEntry =
+                        opt.id === 'mp4'
+                          ? videoCaps?.mp4
+                          : opt.id === 'webm'
+                            ? videoCaps?.webm
+                            : videoCaps?.gif;
+                      const unsupported = capEntry ? !capEntry.supported : false;
+                      const codecLine =
+                        opt.id === 'gif'
+                          ? 'GIF89a · 256-color global palette'
+                          : capEntry
+                            ? capEntry.codecLabel
+                            : opt.id === 'mp4'
+                              ? 'H.264 (WebCodecs)'
+                              : 'VP9 (WebCodecs)';
+                      const isMrFallback =
+                        opt.id !== 'gif' && capEntry?.supported && capEntry.engine === 'mediarecorder';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`rlv-opt${videoFormat === opt.id ? ' is-selected' : ''}`}
+                          aria-pressed={videoFormat === opt.id}
+                          data-testid={`video-format-${opt.id}`}
+                          disabled={unsupported}
+                          onClick={() => setVideoFormat(opt.id)}
+                        >
+                          <span className="rlv-opt-top">
+                            <strong>{opt.label}</strong>
+                            <span className="rlv-opt-res">{opt.resolutionLabel}</span>
+                          </span>
+                          <span className="rlv-opt-codec">
+                            {unsupported ? 'Not supported on this browser' : codecLine}
+                          </span>
+                          <span className="rlv-opt-desc">
+                            {unsupported
+                              ? 'Choose another format supported by this browser'
+                              : isMrFallback
+                                ? 'Uses browser MediaRecorder fallback — final format shown on export'
+                                : opt.detail}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="rlv-foot-actions">
+                    <button
+                      type="button"
+                      className="rlv-btn rlv-btn-primary"
+                      data-testid="video-export-start"
+                      disabled={
+                        videoCaps
+                          ? !(
+                              (videoFormat === 'mp4' && videoCaps.mp4.supported) ||
+                              (videoFormat === 'webm' && videoCaps.webm.supported) ||
+                              (videoFormat === 'gif' && videoCaps.gif.supported)
+                            )
+                          : false
+                      }
+                      onClick={() => void startVideoExport()}
+                    >
+                      Create video
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {videoStage === 'rendering' && (
+                <div className="rlv-progress-wrap" data-testid="video-progress-area">
+                  <p className="rlv-stage-text">{videoStageLabel || 'Rendering animation'}</p>
+                  <div
+                    className="rlv-bar"
+                    role="progressbar"
+                    aria-label="Video export progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={videoProgress}
+                    data-testid="video-progressbar"
+                  >
+                    <div className="rlv-bar-fill" style={{ width: `${videoProgress}%` }} />
+                  </div>
+                  <p className="rlv-pct" data-testid="video-progress-pct">
+                    {videoProgress}%
+                  </p>
+                  <div className="rlv-foot-actions">
+                    <button
+                      type="button"
+                      className="rlv-btn rlv-btn-danger"
+                      onClick={handleCancelVideoExport}
+                      data-testid="video-cancel-btn"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {videoStage === 'cancelled' && (
+                <div className="rlv-state-panel" data-testid="video-cancelled" role="status">
+                  <p className="rlv-state-title">Video export cancelled</p>
+                  <p className="rlv-sub">
+                    The render stopped and partial data was discarded. No video file was created.
+                  </p>
+                  <div className="rlv-foot-actions">
+                    <button
+                      type="button"
+                      className="rlv-btn rlv-btn-secondary"
+                      onClick={() => {
+                        setVideoStage('idle');
+                        setVideoError('');
+                      }}
+                      data-testid="video-back-to-options"
+                    >
+                      Back to formats
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {videoStage === 'error' && (
+                <div className="rlv-state-panel" data-testid="video-error" role="alert">
+                  <p className="rlv-state-title">Could not create the video</p>
+                  <p className="rlv-sub">{videoError}</p>
+                  <div className="rlv-foot-actions">
+                    <button
+                      type="button"
+                      className="rlv-btn rlv-btn-secondary"
+                      onClick={() => setVideoStage('idle')}
+                    >
+                      Choose format
+                    </button>
+                    <button
+                      type="button"
+                      className="rlv-btn rlv-btn-primary"
+                      onClick={() => void startVideoExport()}
+                      data-testid="video-retry-btn"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {videoStage === 'done' && videoResult && videoResult.blob.size > 0 && videoResultUrl && (
+                <div className="rlv-done-panel" data-testid="video-success">
+                  <p className="rlv-state-title">
+                    {videoResult.format === 'gif' ? 'Your animated GIF is ready' : 'Your animated video is ready'}
+                  </p>
+                  <p className="rlv-file-meta" data-testid="video-file-meta">
+                    {videoResult.mimeType.split(';')[0]} · {videoResult.width}×{videoResult.height} ·{' '}
+                    {videoResult.durationSec.toFixed(1)}s · {formatBytes(videoResult.blob.size)}
+                  </p>
+                  <p className="rlv-sub">{videoResult.codecLabel}{letterConfig?.titleEn ? ` · ${letterConfig.titleEn}` : ''}</p>
+
+                  {videoResult.format === 'gif' ? (
+                    <img
+                      className="rlv-preview-video"
+                      src={videoResultUrl}
+                      alt={letterConfig?.titleEn || 'Royal Wiladat Letter'}
+                      title={letterConfig?.titleEn || 'Royal Wiladat Letter'}
+                      data-testid="video-result-preview"
+                    />
+                  ) : (
+                    <video
+                      className="rlv-preview-video"
+                      src={videoResultUrl}
+                      controls
+                      playsInline
+                      loop
+                      muted
+                      preload="auto"
+                      title={letterConfig?.titleEn || 'Royal Wiladat Letter'}
+                      data-testid="video-result-preview"
+                    />
+                  )}
+
+                  <div className="rlv-foot-actions rlv-actions-wrap">
+                    <a
+                      className="rlv-btn rlv-btn-primary rlv-download-a"
+                      href={videoResultUrl}
+                      download={videoResult.filename}
+                      data-testid="video-download-link"
+                    >
+                      Download video
+                    </a>
+                    {canWebShareThisVideo && (
+                      <button
+                        type="button"
+                        className="rlv-btn rlv-btn-secondary"
+                        onClick={() => void handleShareVideoFile()}
+                        data-testid="video-web-share-btn"
+                      >
+                        Share video file
+                      </button>
+                    )}
+                  </div>
+                  {videoShareNote && (
+                    <p className="rlv-note" role="status" data-testid="video-share-note">
+                      {videoShareNote}
+                    </p>
+                  )}
+                  {!canWebShareThisVideo && (
+                    <p className="rlv-note">
+                      Direct video-file sharing is not offered on this browser/device — tap{' '}
+                      <strong>Download video</strong> to save it first, then share the saved file manually.
+                    </p>
+                  )}
+
+                  <div className="rlv-wa-sep" />
+                  <div className="rlv-wa-section" data-testid="video-wa-section">
+                    <p className="rlv-wa-heading">Share on WhatsApp with text + link</p>
+                    <p className="rlv-note">
+                      WhatsApp web links (wa.me) can only open a message with text and a link — they
+                      cannot attach video files. Use this link for text + link, or tap{' '}
+                      <strong>Download video</strong> first and attach the saved video manually in WhatsApp.
+                    </p>
+                    <a
+                      className="rlv-wa-link"
+                      href={buildVideoWhatsAppUrl(
+                        { ar: lineArText, ur: lineUrText, en: lineEnText },
+                        letterConfig?.shareUrl || getSiteUrl(),
+                        letterConfig?.shareText,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="video-wa-text-link"
+                    >
+                      Open WhatsApp text + link
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

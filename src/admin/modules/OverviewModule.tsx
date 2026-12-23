@@ -46,7 +46,7 @@ export function OverviewModule() {
         <div className="irg-stat-card">
           <span className="irg-stat-label">Events in library</span>
           <strong className="irg-stat-value" data-testid="stat-events">{events.length}</strong>
-          <span className="irg-stat-sub">{enabledEvents} enabled · all 12 Hijri months</span>
+          <span className="irg-stat-sub">{enabledEvents} enabled · Wiladat births (months 2–12)</span>
         </div>
         <div className="irg-stat-card">
           <span className="irg-stat-label">Live published links</span>

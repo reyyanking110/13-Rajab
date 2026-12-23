@@ -1,6 +1,7 @@
 /* Universal Shia Islamic Events Greeting Platform — shared domain types & constants */
 
-export const EVENT_CATEGORIES = ['Wiladat', 'Shahadat', 'Islamic Occasion', 'Special Night'] as const;
+// Platform is exclusively for joyful Wiladat (birth) celebrations.
+export const EVENT_CATEGORIES = ['Wiladat'] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 export const HIJRI_MONTH_NAMES = [
@@ -24,7 +25,6 @@ export function hijriMonthName(month: number): string {
 
 export type EventThemeId =
   | 'royal-emerald'
-  | 'mourning-obsidian'
   | 'celestial-sapphire'
   | 'royal-burgundy'
   | 'sacred-crimson'
@@ -34,43 +34,31 @@ export const EVENT_THEME_LIST: ReadonlyArray<{
   id: EventThemeId;
   label: string;
   note: string;
-  isMourning: boolean;
 }> = [
   {
     id: 'royal-emerald',
     label: 'Royal Emerald & Gold',
-    note: 'Emerald silk brocade, ivory cotton envelope & pure gold wax',
-    isMourning: false,
-  },
-  {
-    id: 'mourning-obsidian',
-    label: 'Solemn Obsidian & Antique Gold',
-    note: 'Dark obsidian envelope, deep emerald brocade & muted antique gold for Shahadat and mourning',
-    isMourning: true,
+    note: 'Emerald silk brocade, ivory cotton envelope & pure gold wax for joyful Wiladat celebrations',
   },
   {
     id: 'celestial-sapphire',
-    label: 'Celestial Sapphire Night',
-    note: 'Midnight blue brocade and night-sky chamber for sacred nights and moonlight occasions',
-    isMourning: false,
+    label: 'Celestial Sapphire Starlight',
+    note: 'Moonlit sapphire silk brocade and starry gold envelope for joyful Wiladat celebrations',
   },
   {
     id: 'royal-burgundy',
     label: 'Royal Burgundy & Gold',
-    note: 'Deep garnet silk interior and warm burgundy chamber for Husayni and festive devotion',
-    isMourning: false,
+    note: 'Deep garnet silk interior and warm gold-trimmed ivory envelope for Wiladat gatherings',
   },
   {
     id: 'sacred-crimson',
-    label: 'Sacred Crimson Standard',
-    note: 'Crimson brocade and deep ruby chamber for Hussaini gatherings and Ziyarat',
-    isMourning: false,
+    label: 'Crimson Festive Gold',
+    note: 'Rich crimson silk brocade and crimson chamber for jubilant Wiladat jashan celebrations',
   },
   {
     id: 'ivory-emerald',
     label: 'Ivory Sanctuary Emerald',
-    note: 'Luminous ivory-gold chamber with emerald brocade for Eids and joyful Mabath',
-    isMourning: false,
+    note: 'Luminous ivory-gold envelope with emerald silk brocade for serene Wiladat mubarak letters',
   },
 ];
 
@@ -371,8 +359,8 @@ export function validateEventDraft(draft: Partial<EventDraft>): EventDraftErrors
   if (!Number.isInteger(hd) || hd < 1 || hd > 30) {
     errors.hijri_day = 'Hijri day must be between 1 and 30.';
   }
-  if (!isValidCategory(draft.category)) {
-    errors.category = 'Choose one of Wiladat, Shahadat, Islamic Occasion or Special Night.';
+  if (draft.category !== 'Wiladat' || !isValidCategory(draft.category)) {
+    errors.category = 'Category must be Wiladat — only joyful birth celebrations are supported.';
   }
 
   const checkStr = (

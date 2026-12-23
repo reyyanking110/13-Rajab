@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
-  EVENT_CATEGORIES,
   EVENT_THEME_LIST,
   MOTIF_LIST,
   isValidCategory,
@@ -45,7 +44,7 @@ function tplToForm(t: DbTemplate): TemplateFormState {
     id: t.id,
     is_builtin: t.is_builtin,
     name: t.name,
-    category: t.category,
+    category: 'Wiladat',
     theme: t.theme,
     motif: t.motif,
     line_ar: t.line_ar,
@@ -165,7 +164,7 @@ export function TemplatesModule() {
     try {
       const payload = {
         name: form.name.trim(),
-        category: form.category,
+        category: 'Wiladat',
         theme: form.theme,
         motif: form.motif,
         line_ar: form.line_ar.trim(),
@@ -352,8 +351,8 @@ export function TemplatesModule() {
           </label>
           <label className="irg-field">
             <span>Category</span>
-            <select className="irg-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as EventCategory })}>
-              {EVENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            <select className="irg-select" value="Wiladat" onChange={() => setForm({ ...form, category: 'Wiladat' })}>
+              <option value="Wiladat">Wiladat</option>
             </select>
           </label>
           <label className="irg-field">

@@ -568,7 +568,12 @@
   justify-content: center;
   margin: 22px 0 14px;
   line-height: 0;
+  opacity: 0;
   transition: opacity 0.45s ease;
+}
+
+.rl-phase-final .rl-letter-divider {
+  opacity: 1;
 }
 
 .rl-letter-divider svg {
@@ -592,45 +597,6 @@
 
 .rl-phase-final .rl-ink {
   clip-path: none !important;
-}
-
-.rl-measure-layer {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.rl-mirror {
-  display: inline-block;
-  white-space: nowrap;
-  letter-spacing: normal;
-  text-rendering: optimizeLegibility;
-}
-
-.rl-mirror--ar {
-  font-family: 'Amiri', serif;
-  font-weight: 700;
-  letter-spacing: normal;
-  direction: rtl;
-}
-
-.rl-mirror--ur {
-  font-family: 'Noto Nastaliq Urdu', serif;
-  font-weight: 400;
-  letter-spacing: normal;
-  direction: rtl;
-}
-
-.rl-mirror--en {
-  font-family: 'Cormorant Garamond Variable', serif;
-  font-style: italic;
-  font-weight: 600;
-  letter-spacing: normal;
-  direction: ltr;
 }
 
 /* ---------- Realistic writing hand anchored at fountain-pen nib tip ---------- */
@@ -1104,4 +1070,390 @@
   .rl-nib-glint {
     display: none !important;
   }
+}
+
+/* ---------- Scene 5 video export entry (separate from WhatsApp/Replay group) ---------- */
+
+.rl-video-entry {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 85;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: var(--font-sans, 'Manrope Variable', sans-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  color: #f0d689;
+  background: rgba(5, 36, 26, 0.8);
+  border: 1px solid rgba(228, 197, 110, 0.46);
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rl-video-entry:hover {
+  background: rgba(10, 58, 41, 0.92);
+  border-color: rgba(240, 209, 122, 0.85);
+}
+
+.rl-video-entry:focus-visible,
+.rlv-btn:focus-visible,
+.rlv-opt:focus-visible,
+.rlv-close:focus-visible,
+.rlv-wa-link:focus-visible {
+  outline: 2px solid #f5de9b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .rl-video-entry {
+    top: 12px;
+    left: 12px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-height: 560px) {
+  .rl-video-entry {
+    top: 8px;
+    left: 10px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 0.74rem;
+  }
+}
+
+/* ---------- Video export modal (.rlv-* namespace never collides with letter DOM) ---------- */
+
+.rlv-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(1, 12, 8, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+.rlv-dialog {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: min(92dvh, 860px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: linear-gradient(165deg, #082b20 0%, #031a13 100%);
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  border-radius: 20px;
+  padding: 24px;
+  color: #f6f1e3;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.62);
+  font-family: var(--font-sans, 'Manrope Variable', sans-serif);
+  text-align: left;
+}
+
+.rlv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.rlv-title {
+  margin: 0;
+  font-family: 'Cinzel Variable', serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #f2d88c;
+  letter-spacing: 0.02em;
+}
+
+.rlv-close {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  background: rgba(3, 26, 20, 0.6);
+  color: #ecd082;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rlv-sub {
+  margin: 0 0 14px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: rgba(246, 241, 227, 0.86);
+}
+
+.rlv-options {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.rlv-opt {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(4, 32, 23, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  color: #f6f1e3;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rlv-opt.is-selected {
+  border-color: #e4c56e;
+  background: rgba(212, 175, 55, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(228, 197, 110, 0.25);
+}
+
+.rlv-opt:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rlv-opt-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rlv-opt-top strong {
+  font-size: 0.96rem;
+  color: #f4dc96;
+}
+
+.rlv-opt-res {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #ecd082;
+}
+
+.rlv-opt-codec {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #a8dcc0;
+}
+
+.rlv-opt-desc {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: rgba(246, 241, 227, 0.72);
+}
+
+.rlv-foot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rlv-actions-wrap {
+  flex-wrap: wrap;
+}
+
+.rlv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-decoration: none;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.rlv-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rlv-btn-primary {
+  background: linear-gradient(135deg, #f6e2a4 0%, #dfb856 30%, #c28e2d 56%, #e8c66b 80%, #f3d98b 100%);
+  color: #032016;
+  border-color: rgba(255, 240, 196, 0.85);
+}
+
+.rlv-btn-secondary {
+  background: rgba(5, 36, 26, 0.8);
+  color: #f0d689;
+  border-color: rgba(228, 197, 110, 0.45);
+}
+
+.rlv-btn-danger {
+  background: rgba(58, 20, 14, 0.8);
+  color: #ffd7a8;
+  border-color: rgba(240, 180, 120, 0.55);
+}
+
+.rlv-progress-wrap {
+  padding: 8px 0 2px;
+  text-align: center;
+}
+
+.rlv-stage-text {
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+  color: #f2d88c;
+}
+
+.rlv-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  overflow: hidden;
+}
+
+.rlv-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #c89b3c, #f3d98b);
+  border-radius: inherit;
+  transition: width 0.12s linear;
+}
+
+.rlv-pct {
+  margin: 10px 0 12px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #f4dc96;
+  font-variant-numeric: tabular-nums;
+}
+
+.rlv-state-panel,
+.rlv-done-panel {
+  text-align: left;
+}
+
+.rlv-state-title {
+  margin: 4px 0 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #f4dc96;
+}
+
+.rlv-file-meta {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #b8e7cc;
+}
+
+.rlv-note {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: rgba(246, 241, 227, 0.78);
+}
+
+.rlv-wa-sep {
+  height: 1px;
+  background: rgba(212, 175, 55, 0.22);
+  margin: 18px 0 14px;
+}
+
+.rlv-wa-heading {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #8ee8ab;
+}
+
+.rlv-wa-link {
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 211, 102, 0.16);
+  color: #8ef0b3;
+  border: 1px solid rgba(37, 211, 102, 0.48);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+@media (max-width: 639px) {
+  .rlv-dialog {
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+  .rlv-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 0.84rem;
+  }
+}
+
+@media (max-height: 560px) {
+  .rlv-backdrop {
+    padding: 8px;
+  }
+  .rlv-dialog {
+    padding: 12px 14px;
+    border-radius: 14px;
+    max-height: 95dvh;
+  }
+  .rlv-options {
+    gap: 6px;
+    margin: 8px 0 10px;
+  }
+  .rlv-opt {
+    padding: 8px 10px;
+    gap: 2px;
+  }
+  .rlv-sub {
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+  }
+}
+
+.rlv-preview-video {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  background: #02140f;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  margin: 10px 0 12px;
 }
