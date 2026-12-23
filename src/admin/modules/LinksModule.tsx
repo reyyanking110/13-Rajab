@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
-  EVENT_CATEGORIES,
   EVENT_THEME_LIST,
   HIJRI_MONTH_NAMES,
   MOTIF_LIST,
@@ -49,14 +48,14 @@ export function LinksModule() {
 
   // Brand-new standalone custom link draft (from scratch, not stored in irg_events)
   const [scratch, setScratch] = useState({
-    slug: 'special-dua-salam',
-    titleEn: 'A Special Du\'a & Salamat Message',
-    category: 'Islamic Occasion' as EventCategory,
+    slug: 'custom-wiladat-mubarak',
+    titleEn: 'Custom Wiladat Mubarak Greeting',
+    category: 'Wiladat' as EventCategory,
     hijri_month: 7,
     hijri_day: 13,
-    line_ar: 'اللَّهُمَّ أَلِفْ بَيْنَ قُلُوبِنَا بِالْمَوَدَّةِ',
-    line_ur: 'اللہم ہمارے دلوں میں محبت اور اتحاد پیدا فرما',
-    line_en: 'May peace and light fill your home always',
+    line_ar: 'سَلَامٌ عَلَيْكَ يَا أَهْلَ الْبَيْتِ',
+    line_ur: 'ولادت باسعادت پر خوشیاں مبارک ہوں',
+    line_en: 'Joyful Wiladat Mubarak Greetings',
     theme: 'royal-emerald' as EventThemeId,
     motif: 'shamsa' as MotifId,
     shareText: 'A special greeting shared with you with love and duas.',
@@ -189,7 +188,7 @@ export function LinksModule() {
       slug: scratch.slug.trim().toLowerCase(),
       hijri_month: scratch.hijri_month,
       hijri_day: scratch.hijri_day,
-      category: scratch.category,
+      category: 'Wiladat',
       title_en: scratch.titleEn.trim(),
       title_ur: scratch.line_ur.trim(),
       title_ar: scratch.line_ar.trim(),
@@ -359,7 +358,7 @@ export function LinksModule() {
       <div className="irg-card">
         <div className="irg-card-head">
           <h3>Publish a brand-new custom link from scratch</h3>
-          <span className="irg-muted">Creates a standalone link without adding a row to Events Library</span>
+          <span className="irg-muted">Creates a standalone Wiladat link without adding a row to Events Library</span>
         </div>
         <div className="irg-grid-3">
           <label className="irg-field">
@@ -384,8 +383,8 @@ export function LinksModule() {
           </label>
           <label className="irg-field">
             <span>Category</span>
-            <select className="irg-select" value={scratch.category} onChange={(e) => setScratch({ ...scratch, category: e.target.value as EventCategory })}>
-              {EVENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            <select className="irg-select" value="Wiladat" onChange={() => setScratch({ ...scratch, category: 'Wiladat' })}>
+              <option value="Wiladat">Wiladat</option>
             </select>
           </label>
         </div>

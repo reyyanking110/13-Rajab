@@ -62,7 +62,7 @@ export function draftFromEvent(ev: DbEvent): EventDraft {
     slug: ev.slug,
     hijri_month: Number(ev.hijri_month),
     hijri_day: Number(ev.hijri_day),
-    category: ev.category,
+    category: 'Wiladat',
     title_en: ev.title_en,
     title_ur: ev.title_ur,
     title_ar: ev.title_ar,
@@ -88,7 +88,7 @@ export function draftFromTemplate(
   existingSlugs: Set<string>,
   defaults?: { typography?: TypographyConfig; animation?: AnimationSettings },
 ): EventDraft {
-  const baseSlug = slugify(tpl.name).slice(0, 52) || 'custom-greeting';
+  const baseSlug = slugify(tpl.name).slice(0, 52) || 'wiladat-greeting';
   let candidate = baseSlug;
   let n = 2;
   while (existingSlugs.has(candidate)) {
@@ -99,9 +99,9 @@ export function draftFromTemplate(
     slug: candidate,
     hijri_month: 7,
     hijri_day: 13,
-    category: tpl.category,
-    title_en: `${tpl.name} Occasion`,
-    title_ur: tpl.name.includes('Solemn') ? 'سلام و دعا' : 'خوشخبری اور سلام',
+    category: 'Wiladat',
+    title_en: `${tpl.name} Wiladat`,
+    title_ur: 'ولادت باسعادت مبارک',
     title_ar: tpl.line_ar.slice(0, 60),
     line_ar: tpl.line_ar,
     line_ur: tpl.line_ur,
@@ -131,7 +131,7 @@ export function draftFromTemplateFields(
     slug: d.slug || slugify(name) || 'custom-greeting',
     hijri_month: d.hijri_month,
     hijri_day: d.hijri_day,
-    category: d.category,
+    category: 'Wiladat',
     title_en: d.title_en,
     title_ur: d.title_ur,
     title_ar: d.title_ar,
@@ -157,7 +157,7 @@ export function buildEventWritePayload(draft: EventDraft): EventInsertPayload {
     slug: draft.slug.trim().toLowerCase(),
     hijri_month: Number(draft.hijri_month),
     hijri_day: Number(draft.hijri_day),
-    category: draft.category,
+    category: 'Wiladat',
     title_en: draft.title_en.trim(),
     title_ur: draft.title_ur.trim(),
     title_ar: draft.title_ar.trim(),

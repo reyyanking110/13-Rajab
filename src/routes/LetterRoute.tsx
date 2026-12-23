@@ -42,7 +42,7 @@ export function LetterRoute() {
         return;
       }
       const snap = parseSnapshot(data.snapshot, data.slug);
-      if (!snap) {
+      if (!snap || snap.category !== 'Wiladat') {
         setState({ status: 'unavailable' });
         return;
       }

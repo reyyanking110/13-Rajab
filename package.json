@@ -18,9 +18,12 @@
     "@fontsource/aref-ruqaa": "^5.2.5",
     "@fontsource/noto-nastaliq-urdu": "^5.2.5",
     "@supabase/supabase-js": "^2.121.0",
+    "gifenc": "^1.0.3",
+    "mp4-muxer": "^5.2.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.18.8"
+    "react-router-dom": "^7.18.8",
+    "webm-muxer": "^5.1.4"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

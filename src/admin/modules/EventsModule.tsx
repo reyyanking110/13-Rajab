@@ -12,7 +12,6 @@ import {
   slugify,
   validateEventDraft,
   type DbEvent,
-  type EventCategory,
   type EventDraft,
   type EventThemeId,
   type MotifId,
@@ -182,7 +181,7 @@ export function EventsModule() {
     if (!tpl) return;
     setDraft((prev) => ({
       ...prev,
-      category: tpl.category,
+      category: 'Wiladat',
       line_ar: tpl.line_ar,
       line_ur: tpl.line_ur,
       line_en: tpl.line_en,
@@ -454,13 +453,12 @@ export function EventsModule() {
                   <span>Category</span>
                   <select
                     className="irg-select"
-                    value={draft.category}
-                    onChange={(e) => updateField('category', e.target.value as EventCategory)}
+                    value="Wiladat"
+                    onChange={() => updateField('category', 'Wiladat')}
                     data-testid="ev-category"
+                    aria-label="Category (Wiladat only)"
                   >
-                    {EVENT_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
+                    <option value="Wiladat">Wiladat</option>
                   </select>
                 </label>
               </div>
@@ -629,7 +627,7 @@ export function EventsModule() {
                 <textarea rows={2} className="irg-textarea" value={draft.description} onChange={(e) => updateField('description', e.target.value)} />
               </label>
               <label className="irg-field">
-                <span>Source notes &amp; date variants (recorded honestly, e.g. 29 or 30 Zilqad) <em className="irg-count">{draft.source_notes.length}/1500</em></span>
+                <span>Source notes &amp; narrated date variants (recorded honestly, e.g. 8 or 10 Rabi-us-Sani) <em className="irg-count">{draft.source_notes.length}/1500</em></span>
                 <textarea rows={2} className="irg-textarea" value={draft.source_notes} onChange={(e) => updateField('source_notes', e.target.value)} />
               </label>
             </div>

@@ -493,9 +493,6 @@
 
 .irg-cat-chip { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #eee7d6; color: #473d22; }
 .irg-cat-wiladat { background: #e3f5ea; color: #0e5b38; }
-.irg-cat-shahadat { background: #ecebed; color: #2e3238; }
-.irg-cat-special-night { background: #e6eefc; color: #1c3d74; }
-.irg-cat-islamic-occasion { background: #f7eed8; color: #6b4b10; }
 .irg-cat-generic { background: rgba(12, 77, 52, 0.08); color: #0c4d34; }
 
 .irg-dot-live { font-size: 10px; font-weight: 800; color: #0d7a46; margin-left: auto; }

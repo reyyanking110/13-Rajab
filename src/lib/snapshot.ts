@@ -4,7 +4,6 @@ import {
   DEFAULT_TYPOGRAPHY,
   DEFAULT_WEBSITE_SETTINGS,
   clampNum,
-  isValidCategory,
   isValidMotif,
   isValidTheme,
   normalizeTypography,
@@ -197,7 +196,9 @@ export function parseSnapshot(raw: unknown, rowSlug: string): LetterSnapshot | n
   const lineEn = typeof r.lineEn === 'string' ? r.lineEn.trim() : '';
   if (!lineAr || !lineUr || !lineEn) return null;
 
-  const category = isValidCategory(r.category) ? r.category : 'Islamic Occasion';
+  // Wiladat-only guarantee: non-Wiladat snapshots never parse and never render publicly
+  if (r.category !== 'Wiladat') return null;
+  const category: EventCategory = 'Wiladat';
   const theme = isValidTheme(r.theme) ? r.theme : 'royal-emerald';
   const motif = isValidMotif(r.motif) ? r.motif : 'shamsa';
   const conv = (r.calendar && typeof r.calendar === 'object' ? (r.calendar as Record<string, unknown>).convention : undefined);

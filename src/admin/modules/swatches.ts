@@ -10,7 +10,6 @@ interface SwatchPreview {
 
 export const THEMES_SWATCH_PREVIEW: Record<EventThemeId, SwatchPreview> = {
   'royal-emerald': mk('royal-emerald'),
-  'mourning-obsidian': mk('mourning-obsidian'),
   'celestial-sapphire': mk('celestial-sapphire'),
   'royal-burgundy': mk('royal-burgundy'),
   'sacred-crimson': mk('sacred-crimson'),
