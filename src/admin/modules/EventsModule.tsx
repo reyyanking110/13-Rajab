@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
-  EVENT_CATEGORIES,
   EVENT_THEME_LIST,
   HIJRI_MONTH_NAMES,
   MOTIF_LIST,
@@ -54,7 +53,6 @@ export function EventsModule() {
 
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState<string>('all');
-  const [catFilter, setCatFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [templateToApply, setTemplateToApply] = useState('');
 
@@ -91,10 +89,12 @@ export function EventsModule() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return events.filter((ev) => {
+      if (ev.category !== 'Wiladat' || Number(ev.hijri_month) < 2 || Number(ev.hijri_month) > 12) return false;
       if (monthFilter !== 'all' && Number(ev.hijri_month) !== Number(monthFilter)) return false;
-      if (catFilter !== 'all' && ev.category !== catFilter) return false;
-      if (statusFilter === 'enabled' && !ev.is_enabled) return false;
-      if (statusFilter === 'disabled' && ev.is_enabled) return false;
+      if (statusFilter === 'enabled' && (!ev.is_enabled || ev.is_archived)) return false;
+      if (statusFilter === 'disabled' && (ev.is_enabled || ev.is_archived)) return false;
+      if (statusFilter === 'archived' && !ev.is_archived) return false;
+      if (statusFilter === 'live-public' && (!ev.is_enabled || ev.is_archived)) return false;
       if (statusFilter === 'published' && !publishedSlugs.has(ev.slug)) return false;
       if (statusFilter === 'unpublished' && allLinkSlugs.has(ev.slug) && !publishedSlugs.has(ev.slug)) return false;
       if (statusFilter === 'no-link' && allLinkSlugs.has(ev.slug)) return false;
@@ -104,7 +104,7 @@ export function EventsModule() {
       }
       return true;
     });
-  }, [events, search, monthFilter, catFilter, statusFilter, publishedSlugs, allLinkSlugs]);
+  }, [events, search, monthFilter, statusFilter, publishedSlugs, allLinkSlugs]);
 
   const nextOcc = useMemo(
     () => formatNextExpectedDate(Number(draft.hijri_month), Number(draft.hijri_day), calendar),
@@ -134,12 +134,37 @@ export function EventsModule() {
 
   const quickToggleEnabled = async (ev: DbEvent) => {
     const nextState = !ev.is_enabled;
+    const patch: Record<string, unknown> = nextState
+      ? { is_enabled: true, is_archived: false }
+      : { is_enabled: false };
     try {
-      const { error } = await supabase.from('irg_events').update({ is_enabled: nextState }).eq('id', ev.id);
+      const { error } = await supabase.from('irg_events').update(patch).eq('id', ev.id);
       if (error) throw new Error(error.message);
-      if (draft.id === ev.id) setDraft((prev) => ({ ...prev, is_enabled: nextState }));
+      if (draft.id === ev.id) setDraft((prev) => ({ ...prev, ...patch }));
       await reloadEvents();
-      notify(`"${ev.title_en}" is now ${nextState ? 'enabled' : 'disabled'} in the library.`);
+      notify(`"${ev.title_en}" is now ${nextState ? 'enabled and visible on the public homepage' : 'disabled in the library'}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
+
+  const toggleArchiveEvent = async (ev: DbEvent) => {
+    const archiving = !ev.is_archived;
+    const patch = archiving
+      ? { is_enabled: false, is_archived: true }
+      : { is_archived: false, is_enabled: true };
+    try {
+      const { error } = await supabase.from('irg_events').update(patch).eq('id', ev.id);
+      if (error) throw new Error(error.message);
+      if (draft.id === ev.id) {
+        setDraft((prev) => ({ ...prev, ...patch }));
+      }
+      await reloadEvents();
+      notify(
+        archiving
+          ? `Archived "${ev.title_en}" (is_enabled = false, is_archived = true) — hidden from the homepage and /create.`
+          : `Restored "${ev.title_en}" from archive — enabled and available again.`,
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     }
@@ -261,24 +286,47 @@ export function EventsModule() {
     try {
       const row = await persistEventDraft();
       if (!row) return;
-      const cleanDraft = draftFromEvent(row);
-      const snap = snapshotFromDraftWithSettings(cleanDraft, row.slug, { website, calendar, animation });
-      const title = row.title_en.trim().slice(0, 140);
+
+      // Publishing a Wiladat occasion explicitly enables it and clears archive status
+      // in Events Library so public RLS (`category='Wiladat' AND is_enabled AND NOT is_archived`) shows it.
+      const { data: enabledRow, error: enableErr } = await supabase
+        .from('irg_events')
+        .update({ is_enabled: true, is_archived: false })
+        .eq('id', row.id)
+        .select('*')
+        .single();
+      if (enableErr) throw new Error(enableErr.message);
+      const activeEvent = (enabledRow as DbEvent | null) ?? row;
+      const cleanDraft = draftFromEvent(activeEvent);
+      setDraft(cleanDraft);
+      setIsNewDraft(false);
+
+      const snap = snapshotFromDraftWithSettings(cleanDraft, activeEvent.slug, { website, calendar, animation });
+      const title = activeEvent.title_en.trim().slice(0, 140);
+      // INSERT only — never upsert on slug, so visitors' personalized letters on the same slug are NEVER clobbered.
       const { error } = await supabase
         .from('irg_published_greetings')
-        .upsert(
-          {
-            slug: row.slug,
-            event_id: row.id,
-            title,
-            snapshot: snap,
-            is_published: true,
-          },
-          { onConflict: 'slug' },
-        );
-      if (error) throw new Error(`Publish failed: ${error.message}`);
+        .insert({
+          slug: activeEvent.slug,
+          event_id: activeEvent.id,
+          title,
+          snapshot: snap,
+          is_published: true,
+        });
+
       await Promise.all([reloadEvents(), reloadLinks()]);
-      notify(`Published at /letter/${row.slug} — its frozen snapshot now matches this saved draft.`);
+
+      if (error) {
+        if (error.code === '23505') {
+          notify(
+            `"${activeEvent.title_en}" is enabled & visible in the Wiladat occasions library, but /letter/${activeEvent.slug} already has a link record — it was NOT overwritten (it may belong to a user!). Open Publish & Links to Republish an admin link or choose a different slug.`,
+            'info',
+          );
+          return;
+        }
+        throw new Error(`Publish failed: ${error.message}`);
+      }
+      notify(`Published at /letter/${activeEvent.slug} and enabled in library (is_enabled = true, is_archived = false).`);
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -307,9 +355,9 @@ export function EventsModule() {
     <section className="irg-module" data-testid="module-events">
       <div className="irg-section-head">
         <div>
-          <h2>Events Library</h2>
+          <h2>Wiladat Events Library</h2>
           <p className="irg-muted">
-            Edit Islamic Hijri occasions across all 12 months. Dates are Hijri month &amp; day — Gregorian dates are computed from the calendar settings, never fixed.
+            Edit joyful Wiladat occasions across Hijri months 2–12 (Safar to Zilhajj). Public visitors see an occasion only when it is enabled and not archived. Dates are Hijri month &amp; day — Gregorian dates are computed from calendar settings, never fixed.
           </p>
         </div>
         <button type="button" className="irg-btn irg-btn-primary" onClick={startNewEvent} data-testid="ev-new-btn">
@@ -331,29 +379,26 @@ export function EventsModule() {
             />
             <div className="irg-filter-grid">
               <select className="irg-select" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} aria-label="Filter by month">
-                <option value="all">All 12 months</option>
-                {HIJRI_MONTH_NAMES.map((m, i) => (
-                  <option key={m} value={String(i + 1)}>{i + 1}. {m}</option>
+                <option value="all">All Wiladat months (2–12)</option>
+                {HIJRI_MONTH_NAMES.slice(1).map((m, i) => (
+                  <option key={m} value={String(i + 2)}>{i + 2}. {m}</option>
                 ))}
               </select>
-              <select className="irg-select" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Filter by category">
-                <option value="all">All categories</option>
-                {EVENT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+              <div className="irg-select" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'default' }} aria-label="Category filter">Category: Wiladat</div>
             </div>
             <select className="irg-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by link status" data-testid="ev-status-filter">
-              <option value="all">All statuses</option>
-              <option value="enabled">Enabled in library</option>
-              <option value="disabled">Disabled in library</option>
+              <option value="all">All statuses (incl. archived)</option>
+              <option value="live-public">Visible on public homepage</option>
+              <option value="enabled">Enabled (unarchived)</option>
+              <option value="disabled">Disabled (unarchived)</option>
+              <option value="archived">Archived</option>
               <option value="published">Live published slug</option>
               <option value="no-link">No link record yet</option>
             </select>
           </div>
 
           <div className="irg-list-meta">
-            Showing {filtered.length} of {events.length} events
+            Showing {filtered.length} of {events.length} Wiladat occasions
           </div>
 
           <div className="irg-ev-list" data-testid="ev-list">
@@ -372,21 +417,35 @@ export function EventsModule() {
                       <span className="irg-pill-date">{ev.hijri_day} {hijriMonthName(ev.hijri_month)}</span>
                       <span className={`irg-cat-chip irg-cat-${ev.category.replace(/\s+/g, '-').toLowerCase()}`}>{ev.category}</span>
                       {isLive && <span className="irg-dot-live" title="Published link live">Live</span>}
+                      {ev.is_archived && <span className="irg-chip irg-chip-muted" data-archived-badge={ev.slug}>Archived</span>}
                     </div>
                     <div className="irg-ev-item-title">{ev.title_en}</div>
                     <div className="irg-ev-item-sub">
                       <code>{ev.slug}</code>
                     </div>
                   </button>
-                  <button
-                    type="button"
-                    className={`irg-pill-btn irg-ev-toggle-btn${ev.is_enabled ? ' is-active' : ''}`}
-                    onClick={() => void quickToggleEnabled(ev)}
-                    aria-label={`Toggle enabled for ${ev.slug}`}
-                    data-toggle-enabled={ev.slug}
-                  >
-                    {ev.is_enabled ? 'Enabled' : 'Disabled'}
-                  </button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <button
+                      type="button"
+                      className={`irg-pill-btn irg-ev-toggle-btn${ev.is_enabled && !ev.is_archived ? ' is-active' : ''}`}
+                      onClick={() => void quickToggleEnabled(ev)}
+                      aria-label={`Toggle enabled for ${ev.slug}`}
+                      data-toggle-enabled={ev.slug}
+                    >
+                      {ev.is_enabled && !ev.is_archived ? 'Enabled' : 'Disabled'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`irg-pill-btn irg-ev-toggle-btn${ev.is_archived ? ' is-active' : ''}`}
+                      onClick={() => void toggleArchiveEvent(ev)}
+                      aria-label={`${ev.is_archived ? 'Unarchive' : 'Archive'} ${ev.slug}`}
+                      data-archive-slug={!ev.is_archived ? ev.slug : undefined}
+                      data-unarchive-slug={ev.is_archived ? ev.slug : undefined}
+                      data-testid={`ev-archive-${ev.slug}`}
+                    >
+                      {ev.is_archived ? 'Unarchive / Restore' : 'Archive'}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -429,11 +488,14 @@ export function EventsModule() {
                   <select
                     className="irg-select"
                     value={draft.hijri_month}
-                    onChange={(e) => updateField('hijri_month', Number(e.target.value))}
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      if (m >= 2 && m <= 12) updateField('hijri_month', m);
+                    }}
                     data-testid="ev-month"
                   >
-                    {HIJRI_MONTH_NAMES.map((m, i) => (
-                      <option key={m} value={i + 1}>{m} ({i + 1})</option>
+                    {HIJRI_MONTH_NAMES.slice(1).map((m, i) => (
+                      <option key={m} value={i + 2}>{m} ({i + 2})</option>
                     ))}
                   </select>
                 </label>
@@ -470,7 +532,7 @@ export function EventsModule() {
                     <span className="irg-sighting-note-inline">{MOON_SIGHTING_NOTE}</span>
                   </>
                 ) : (
-                  'Select a valid Hijri month (1–12) and day (1–30).'
+                  'Select a valid Hijri month (2–12) and day (1–30).'
                 )}
               </div>
 
@@ -514,10 +576,27 @@ export function EventsModule() {
                   <input
                     type="checkbox"
                     checked={draft.is_enabled}
-                    onChange={(e) => updateField('is_enabled', e.target.checked)}
+                    onChange={(e) => {
+                      updateField('is_enabled', e.target.checked);
+                      if (e.target.checked) updateField('is_archived', false);
+                    }}
                   />
-                  Show in upcoming occasions &amp; calculations
+                  Enabled on public homepage &amp; /create (when not archived)
                 </label>
+                {draft.id && (
+                  <label className="irg-check-row" style={{ marginTop: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(draft.is_archived)}
+                      onChange={(e) => {
+                        updateField('is_archived', e.target.checked);
+                        if (e.target.checked) updateField('is_enabled', false);
+                      }}
+                      data-testid="ev-is-archived"
+                    />
+                    Archived (hidden from public occasions until restored/unarchived)
+                  </label>
+                )}
               </div>
             </div>
 

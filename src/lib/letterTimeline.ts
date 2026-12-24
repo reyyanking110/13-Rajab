@@ -94,6 +94,100 @@ export function hiddenClip(dir: 'rtl' | 'ltr'): string {
   return dir === 'rtl' ? 'inset(-32% 0% -36% 100%)' : 'inset(-32% 100% -36% 0%)';
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Dedication block (recipient / sender) — shared budget for DOM & video canvas */
+/*  Rendered AFTER the English line, shown only on settled final ink (.rl-phase-final). */
+/* -------------------------------------------------------------------------- */
+
+export interface DedicationInput {
+  recipientName?: string;
+  senderName?: string;
+  personalLang?: 'ar' | 'ur' | 'en';
+}
+
+export interface DedicationSegment {
+  key: 'to' | 'from';
+  text: string;
+  dir: 'rtl' | 'ltr';
+}
+
+export interface DedicationBlockSpec {
+  hasDedication: boolean;
+  marginTop: number;
+  boxH: number;
+  totalH: number;
+  baseFontSize: number;
+  gap: number;
+  sepSize: number;
+  segments: DedicationSegment[];
+}
+
+export const DEDICATION_FONT_STACK = '"Manrope Variable", sans-serif';
+
+export function dedicationFontShorthand(px: number): string {
+  return `600 ${px}px ${DEDICATION_FONT_STACK}`;
+}
+
+export function directionForMixedText(text: string): 'rtl' | 'ltr' {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (
+      (cp >= 0x0600 && cp <= 0x06ff) ||
+      (cp >= 0x0750 && cp <= 0x077f) ||
+      (cp >= 0xfb50 && cp <= 0xfdff) ||
+      (cp >= 0xfe70 && cp <= 0xfeff)
+    ) {
+      return 'rtl';
+    }
+    if ((cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122)) return 'ltr';
+  }
+  return 'ltr';
+}
+
+export function computeDedicationSpec(
+  input?: DedicationInput | null,
+  layout?: { isCompact: boolean; isShort: boolean },
+): DedicationBlockSpec {
+  const isShort = Boolean(layout?.isShort);
+  const isCompact = Boolean(layout?.isCompact);
+  const marginTop = isShort ? 4 : isCompact ? 8 : 14;
+  const boxH = isShort ? 22 : isCompact ? 28 : 38;
+  const baseFontSize = isShort ? 11.5 : isCompact ? 13 : 16;
+  const gap = isShort ? 7 : isCompact ? 9 : 11;
+  const sepSize = isShort ? 5 : isCompact ? 6 : 7;
+
+  const rec = (input?.recipientName ?? '').trim();
+  const snd = (input?.senderName ?? '').trim();
+  const lang = input?.personalLang ?? 'en';
+  const segments: DedicationSegment[] = [];
+
+  if (rec) {
+    const text = lang === 'ar' ? `إلى ${rec}` : lang === 'ur' ? `برائے ${rec}` : `For ${rec}`;
+    segments.push({ key: 'to', text, dir: directionForMixedText(text) });
+  }
+  if (snd) {
+    const text =
+      lang === 'ar'
+        ? `من ${snd}`
+        : lang === 'ur'
+          ? `${snd} کی جانب سے`
+          : `From ${snd}`;
+    segments.push({ key: 'from', text, dir: directionForMixedText(text) });
+  }
+
+  const hasDedication = segments.length > 0;
+  return {
+    hasDedication,
+    marginTop: hasDedication ? marginTop : 0,
+    boxH: hasDedication ? boxH : 0,
+    totalH: hasDedication ? marginTop + boxH : 0,
+    baseFontSize,
+    gap,
+    sepSize,
+    segments: hasDedication ? segments : [],
+  };
+}
+
 export function progressClip(dir: 'rtl' | 'ltr', p: number): string {
   if (p <= 0) return hiddenClip(dir);
   if (p >= 1) return 'none';

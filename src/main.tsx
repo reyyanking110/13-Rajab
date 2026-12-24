@@ -14,6 +14,9 @@ const LetterRoute = lazy(() =>
 const AdminApp = lazy(() =>
   import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })),
 );
+const CreateGreetingPage = lazy(() =>
+  import('./pages/CreateGreetingPage').then((m) => ({ default: m.CreateGreetingPage })),
+);
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
@@ -23,6 +26,7 @@ if (rootEl) {
         <Suspense fallback={null}>
           <Routes>
             <Route path="/" element={<App />} />
+            <Route path="/create" element={<CreateGreetingPage />} />
             <Route path="/letter/:slug" element={<LetterRoute />} />
             <Route path="/admin" element={<AdminApp />} />
             <Route path="*" element={<Navigate to="/" replace />} />

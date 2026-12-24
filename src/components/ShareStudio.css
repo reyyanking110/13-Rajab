@@ -599,6 +599,47 @@
   clip-path: none !important;
 }
 
+/* Personalized dedication (recipient / sender) — settled ink phase (.rl-phase-final) only */
+.rl-dedication {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.rl-phase-final .rl-dedication {
+  opacity: 1;
+}
+
+.rl-dedication-line {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  letter-spacing: normal;
+  font-family: 'Manrope Variable', sans-serif;
+  font-weight: 600;
+  color: #433720;
+  line-height: 1;
+  max-width: none;
+}
+
+.rl-ded-seg {
+  display: block;
+  white-space: nowrap;
+  letter-spacing: normal;
+  flex: 0 0 auto;
+}
+
+.rl-ded-sep {
+  display: block;
+  flex: 0 0 auto;
+}
+
 /* ---------- Realistic writing hand anchored at fountain-pen nib tip ---------- */
 
 .rl-writing-hand {
@@ -1064,6 +1105,10 @@
 
   .rl-ink {
     clip-path: none !important;
+  }
+
+  .rl-dedication {
+    transition: none !important;
   }
 
   .rl-writing-hand,

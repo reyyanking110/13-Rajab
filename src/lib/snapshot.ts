@@ -15,6 +15,7 @@ import {
   type LetterConfig,
   type LetterSnapshot,
   type MotifId,
+  type PersonalInfo,
   type TypographyConfig,
   type WebsiteSettings,
 } from '../types/platform';
@@ -145,6 +146,9 @@ export function letterConfigFromSnapshot(
     typography: snap.typography,
     shareUrl: host ? `${host}/letter/${encodeURIComponent(snap.slug)}` : `/letter/${encodeURIComponent(snap.slug)}`,
     shareText: [snap.shareText, snap.shareFooterText].filter(Boolean).join('\n\n'),
+    recipientName: snap.personal?.recipientName ?? '',
+    senderName: snap.personal?.senderName ?? '',
+    personalLang: snap.personal?.language,
   };
 }
 
@@ -171,14 +175,56 @@ export function letterConfigFromDraft(
   };
 }
 
+/**
+ * Strips hash (#edit=...) and query string from a share link so secret edit keys
+ * can NEVER leak into WhatsApp shares or public URLs.
+ */
+export function cleanPublicShareUrl(rawUrl?: string): string {
+  const raw = (rawUrl ?? '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw, typeof window !== 'undefined' ? window.location.origin : 'https://royal-letter.local');
+    u.hash = '';
+    u.search = '';
+    const out = u.toString();
+    return out;
+  } catch {
+    return raw.split('#')[0].split('?')[0];
+  }
+}
+
 export function buildLetterWhatsAppText(cfg: LetterConfig): string {
   const ar = cfg.lines.ar.trim();
   const ur = cfg.lines.ur.trim();
   const en = cfg.lines.en.trim();
-  const parts: string[] = [ar, '', ur, '', en];
-  const extra = (cfg.shareText ?? '').trim();
-  if (extra) parts.push('', extra);
-  const link = (cfg.shareUrl ?? '').trim();
+  const rec = (cfg.recipientName ?? '').trim();
+  const snd = (cfg.senderName ?? '').trim();
+  const parts: string[] = [];
+  if (rec) {
+    parts.push(
+      cfg.personalLang === 'ar'
+        ? `إلى ${rec}،`
+        : cfg.personalLang === 'ur'
+          ? `برائے ${rec}`
+          : `For ${rec}`,
+    );
+  }
+  parts.push(ar, '', ur, '', en);
+  if (snd) {
+    parts.push(
+      '',
+      cfg.personalLang === 'ar'
+        ? `— من ${snd}`
+        : cfg.personalLang === 'ur'
+          ? `— ${snd} کی جانب سے`
+          : `— With love, ${snd}`,
+    );
+  }
+  if (!rec) {
+    const extra = (cfg.shareText ?? '').trim();
+    if (extra) parts.push('', extra);
+  }
+  const link = cleanPublicShareUrl(cfg.shareUrl);
   if (link) parts.push('', link);
   return parts.join('\n');
 }
@@ -196,8 +242,10 @@ export function parseSnapshot(raw: unknown, rowSlug: string): LetterSnapshot | n
   const lineEn = typeof r.lineEn === 'string' ? r.lineEn.trim() : '';
   if (!lineAr || !lineUr || !lineEn) return null;
 
-  // Wiladat-only guarantee: non-Wiladat snapshots never parse and never render publicly
+  // Wiladat-only guarantee: non-Wiladat snapshots and Muharram (month 1) snapshots never render publicly
   if (r.category !== 'Wiladat') return null;
+  const hmNum = Number(r.hijriMonth);
+  if (!Number.isInteger(hmNum) || hmNum < 2 || hmNum > 12) return null;
   const category: EventCategory = 'Wiladat';
   const theme = isValidTheme(r.theme) ? r.theme : 'royal-emerald';
   const motif = isValidMotif(r.motif) ? r.motif : 'shamsa';
@@ -207,12 +255,22 @@ export function parseSnapshot(raw: unknown, rowSlug: string): LetterSnapshot | n
       ? conv
       : 'umalqura';
 
+  const p = r.personal && typeof r.personal === 'object' ? (r.personal as Record<string, unknown>) : null;
+  const personal: PersonalInfo | undefined = p
+    ? {
+        recipientName: typeof p.recipientName === 'string' ? p.recipientName.slice(0, 60) : '',
+        senderName: typeof p.senderName === 'string' ? p.senderName.slice(0, 60) : '',
+        customMessage: typeof p.customMessage === 'string' ? p.customMessage : undefined,
+        language: p.language === 'ar' || p.language === 'ur' || p.language === 'en' ? p.language : undefined,
+      }
+    : undefined;
+
   return {
     version: 1,
     slug: rowSlug,
     eventId: typeof r.eventId === 'string' ? r.eventId : null,
     category,
-    hijriMonth: clampNum(r.hijriMonth, 1, 12, 1),
+    hijriMonth: hmNum,
     hijriDay: clampNum(r.hijriDay, 1, 30, 1),
     titleEn: typeof r.titleEn === 'string' ? r.titleEn : lineEn,
     titleUr: typeof r.titleUr === 'string' ? r.titleUr : '',
@@ -248,5 +306,7 @@ export function parseSnapshot(raw: unknown, rowSlug: string): LetterSnapshot | n
         0,
       ),
     },
+    personal,
+    templateId: typeof r.templateId === 'string' ? r.templateId : null,
   };
 }

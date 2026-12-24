@@ -30,6 +30,9 @@ export interface PublishedRow {
   title: string;
   snapshot: LetterSnapshot;
   is_published: boolean;
+  owner_id?: string | null;
+  recipient_name?: string;
+  sender_name?: string;
   updated_at: string;
 }
 
@@ -41,7 +44,7 @@ export async function fetchPublishedGreetingBySlug(slug: string) {
   const clean = slug.trim().toLowerCase();
   return supabase
     .from('irg_published_greetings')
-    .select('id, slug, title, snapshot, is_published, updated_at')
+    .select('id, slug, title, snapshot, is_published, owner_id, recipient_name, sender_name, updated_at')
     .eq('slug', clean)
     .eq('is_published', true)
     .maybeSingle();

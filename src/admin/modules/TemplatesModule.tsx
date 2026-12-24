@@ -37,6 +37,7 @@ interface TemplateFormState {
   typography: TypographyConfig;
   animation_speed: number;
   show_motes: boolean;
+  is_published: boolean;
 }
 
 function tplToForm(t: DbTemplate): TemplateFormState {
@@ -55,6 +56,7 @@ function tplToForm(t: DbTemplate): TemplateFormState {
     typography: normalizeTypography(t.typography),
     animation_speed: Number(t.animation_speed),
     show_motes: Boolean(t.show_motes),
+    is_published: t.is_published !== false,
   };
 }
 
@@ -73,6 +75,7 @@ function emptyTemplateForm(): TemplateFormState {
     typography: { arScale: 1, urScale: 1, enScale: 1, lineHeightScale: 1 },
     animation_speed: 1,
     show_motes: true,
+    is_published: true,
   };
 }
 
@@ -175,6 +178,7 @@ export function TemplatesModule() {
         typography: normalizeTypography(form.typography),
         animation_speed: Math.round(form.animation_speed * 100) / 100,
         show_motes: form.show_motes,
+        is_published: Boolean(form.is_published),
       };
 
       if (isEditingExisting && form.id && !asCopy) {
@@ -196,7 +200,7 @@ export function TemplatesModule() {
             i += 1;
           }
         }
-        const { error } = await supabase.from('irg_templates').insert({ ...payload, name: insertName, is_builtin: false });
+        const { error } = await supabase.from('irg_templates').insert({ ...payload, name: insertName, is_builtin: false, is_published: Boolean(form.is_published) });
         if (error) throw new Error(error.message);
         notify(`Created custom template "${insertName}".`);
       }
@@ -218,6 +222,26 @@ export function TemplatesModule() {
       return;
     }
     void writeTemplate(false);
+  };
+
+  const quickToggleTemplatePublished = async (t: DbTemplate) => {
+    const nextPublished = !(t.is_published !== false);
+    try {
+      const { error } = await supabase
+        .from('irg_templates')
+        .update({ is_published: nextPublished })
+        .eq('id', t.id);
+      if (error) throw new Error(error.message);
+      if (form.id === t.id) setForm((prev) => ({ ...prev, is_published: nextPublished }));
+      await reloadTemplates();
+      notify(
+        nextPublished
+          ? `"${t.name}" is now published and visible in the /create template picker.`
+          : `"${t.name}" is now unpublished — hidden from /create (admin library still lists it).`,
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), 'error');
+    }
   };
 
   const deleteCustom = async (t: DbTemplate) => {
@@ -283,7 +307,7 @@ export function TemplatesModule() {
         <div>
           <h2>Templates</h2>
           <p className="irg-muted">
-            Reusable letter designs with curated three-line greetings, theme and motion. Built-in templates ({builtinsCount}) can be used, duplicated, or overwritten after confirmation; custom templates are fully editable.
+            Reusable Wiladat letter designs with three handwritten lines, theme and motion. Only templates with <code>is_published = true</code> appear in the public <code>/create</code> picker (RLS enforced). Built-in templates ({builtinsCount}) can be used, duplicated, or overwritten after confirmation.
           </p>
         </div>
         <button type="button" className="irg-btn irg-btn-primary" onClick={openNewCustom} data-testid="tpl-new-btn">
@@ -302,6 +326,11 @@ export function TemplatesModule() {
               />
               <span className="irg-cat-chip irg-cat-generic">{t.category}</span>
               {t.is_builtin ? <span className="irg-chip irg-chip-gold">Built-in</span> : <span className="irg-chip irg-chip-soft">Custom</span>}
+              {t.is_published !== false ? (
+                <span className="irg-chip irg-chip-green" data-tpl-status={t.id}>Published</span>
+              ) : (
+                <span className="irg-chip irg-chip-muted" data-tpl-status={t.id}>Hidden</span>
+              )}
             </div>
             <h3>{t.name}</h3>
             <div dir="rtl" lang="ar" className="irg-prev-line irg-font-ar">{t.line_ar}</div>
@@ -319,6 +348,15 @@ export function TemplatesModule() {
               </button>
               <button type="button" className="irg-btn irg-btn-small irg-btn-ghost" onClick={() => openPreview(t)}>
                 Preview
+              </button>
+              <button
+                type="button"
+                className={`irg-btn irg-btn-small ${t.is_published !== false ? 'irg-btn-outline' : 'irg-btn-gold'}`}
+                onClick={() => void quickToggleTemplatePublished(t)}
+                data-testid={`tpl-publish-toggle-${t.id}`}
+                data-toggle-tpl-published={t.id}
+              >
+                {t.is_published !== false ? 'Unpublish from /create' : 'Publish to /create'}
               </button>
               {!t.is_builtin && (
                 <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => deleteCustom(t)} />
@@ -401,6 +439,16 @@ export function TemplatesModule() {
         <label className="irg-check-row">
           <input type="checkbox" checked={form.show_motes} onChange={(e) => setForm({ ...form, show_motes: e.target.checked })} />
           Show golden motes for templates using these settings
+        </label>
+
+        <label className="irg-check-row">
+          <input
+            type="checkbox"
+            checked={form.is_published}
+            onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
+            data-testid="tpl-is-published"
+          />
+          Published on <code>/create</code> (public visitors see and can use this Wiladat template)
         </label>
 
         {confirmBuiltin && (

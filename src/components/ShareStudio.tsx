@@ -14,6 +14,7 @@ import {
   NIB_IMG_X,
   NIB_IMG_Y,
   buildLetterTiming,
+  computeDedicationSpec,
   computeHandFrame,
   computeLetterLayout,
   fontShorthandFor,
@@ -251,6 +252,22 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     [hasLetterConfig, lineSpecs, lhScale],
   );
 
+  const dedication = useMemo(
+    () =>
+      computeDedicationSpec(
+        {
+          recipientName: hasLetterConfig ? letterConfig?.recipientName : undefined,
+          senderName: hasLetterConfig ? letterConfig?.senderName : undefined,
+          personalLang: letterConfig?.personalLang,
+        },
+        { isCompact: layout.isCompact, isShort: layout.isShort },
+      ),
+    [hasLetterConfig, letterConfig?.recipientName, letterConfig?.senderName, letterConfig?.personalLang, layout.isCompact, layout.isShort],
+  );
+  const [dedFontSize, setDedFontSize] = useState<number>(16);
+  const dedToSeg = dedication.segments.find((s) => s.key === 'to') ?? null;
+  const dedFromSeg = dedication.segments.find((s) => s.key === 'from') ?? null;
+
   const animSpeed = hasLetterConfig
     ? Math.min(2, Math.max(0.5, Number(letterConfig?.animationSpeed) || 1))
     : 1;
@@ -273,6 +290,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const lineElsRef = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
+  const dedLineRef = useRef<HTMLDivElement | null>(null);
   const handRef = useRef<HTMLDivElement | null>(null);
   const dividerRef = useRef<HTMLDivElement | null>(null);
 
@@ -341,7 +359,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     const availInnerH = innerContentH * 0.96;
     const emblemTotalH = layout.isShort ? 24 + 4 : isCompact ? 36 + 10 : 52 + 16;
     const dividerBlockH = layout.isShort ? 30 : isCompact ? 44 : 60;
-    const extraH = emblemTotalH + dividerBlockH;
+    const extraH = emblemTotalH + dividerBlockH + dedication.totalH;
     const neededH =
       rawSizes[0] * effLineHeights[0] +
       rawSizes[1] * effLineHeights[1] +
@@ -370,7 +388,20 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
         ? prev
         : next,
     );
-  }, [layout.paperH, layout.paperW, layout.isCompact, layout.isShort, lineSpecs, effLineHeights, hasLetterConfig, arScale, urScale, enScale]);
+
+    let nextDedSz = dedication.baseFontSize;
+    const dedEl = dedLineRef.current;
+    if (dedication.hasDedication && dedEl) {
+      dedEl.style.fontSize = `${nextDedSz}px`;
+      for (let guard = 0; guard < 80; guard++) {
+        if (dedEl.offsetWidth <= usableW || nextDedSz <= 6.5) break;
+        nextDedSz = Math.round((nextDedSz - 0.2) * 10) / 10;
+        dedEl.style.fontSize = `${nextDedSz}px`;
+      }
+      nextDedSz = Math.max(6.5, nextDedSz);
+    }
+    setDedFontSize((prev) => (Math.abs(prev - nextDedSz) < 0.2 ? prev : nextDedSz));
+  }, [layout.paperH, layout.paperW, layout.isCompact, layout.isShort, lineSpecs, effLineHeights, hasLetterConfig, arScale, urScale, enScale, dedication]);
 
   // Load calligraphy fonts early so measurements & strokes are exact (never restarts writing!)
   useEffect(() => {
@@ -385,6 +416,16 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
           .load('italic 600 32px "Cormorant Garamond Variable"', lineEnText)
           .catch(() => []),
       );
+      if (dedication.hasDedication) {
+        loads.push(
+          document.fonts
+            .load(
+              '600 24px "Manrope Variable"',
+              dedication.segments.map((s) => s.text).join(' '),
+            )
+            .catch(() => []),
+        );
+      }
       Promise.all(loads).then(() => {
         if (!cancelled) fitLines();
       });
@@ -392,7 +433,7 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
     return () => {
       cancelled = true;
     };
-  }, [open, fitLines, lineArText, lineUrText, lineEnText]);
+  }, [open, fitLines, lineArText, lineUrText, lineEnText, dedication.hasDedication, dedication.segments]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -1386,6 +1427,44 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                       {lineSpecs[2].text}
                     </span>
                   </div>
+
+                  {dedication.hasDedication && (
+                    <div
+                      className="rl-dedication"
+                      data-testid="rl-dedication"
+                      style={{ height: `${dedication.boxH}px`, marginTop: `${dedication.marginTop}px` }}
+                    >
+                      <div
+                        ref={dedLineRef}
+                        className="rl-dedication-line"
+                        dir="ltr"
+                        style={{ fontSize: `${dedFontSize}px`, gap: `${dedication.gap}px` }}
+                      >
+                        {dedToSeg && (
+                          <span className="rl-ded-seg" dir={dedToSeg.dir} data-ded="recipient">
+                            {dedToSeg.text}
+                          </span>
+                        )}
+                        {dedToSeg && dedFromSeg && (
+                          <svg
+                            className="rl-ded-sep"
+                            width={dedication.sepSize}
+                            height={dedication.sepSize}
+                            viewBox="0 0 10 10"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path d="M5 1 L9 5 L5 9 L1 5 Z" fill="#B8892D" />
+                          </svg>
+                        )}
+                        {dedFromSeg && (
+                          <span className="rl-ded-seg" dir={dedFromSeg.dir} data-ded="sender">
+                            {dedFromSeg.text}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2126,6 +2205,13 @@ export function ShareStudio({ open, onClose, letterConfig }: ShareStudioProps) {
                         { ar: lineArText, ur: lineUrText, en: lineEnText },
                         letterConfig?.shareUrl || getSiteUrl(),
                         letterConfig?.shareText,
+                        hasLetterConfig
+                          ? {
+                              recipientName: letterConfig?.recipientName,
+                              senderName: letterConfig?.senderName,
+                              personalLang: letterConfig?.personalLang,
+                            }
+                          : undefined,
                       )}
                       target="_blank"
                       rel="noopener noreferrer"

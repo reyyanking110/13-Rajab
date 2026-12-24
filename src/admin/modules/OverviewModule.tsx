@@ -19,23 +19,44 @@ export function OverviewModule() {
   }, []);
 
   const todayHijri = useMemo(() => getTodayHijri(calendar.convention), [calendar.convention]);
-  const upcoming = useMemo(() => getUpcomingEvents(events, calendar, { limit: 10 }), [events, calendar]);
+  const wiladatEvents = useMemo(
+    () =>
+      events.filter(
+        (e) =>
+          e.category === 'Wiladat' &&
+          Number(e.hijri_month) >= 2 &&
+          Number(e.hijri_month) <= 12,
+      ),
+    [events],
+  );
+  const upcoming = useMemo(
+    () =>
+      getUpcomingEvents(
+        wiladatEvents.filter((e) => e.is_enabled && !e.is_archived),
+        calendar,
+        { limit: 10 },
+      ),
+    [wiladatEvents, calendar],
+  );
   const liveLinks = links.filter((l) => l.is_published).length;
   const unpublishedLinks = links.filter((l) => !l.is_published).length;
-  const enabledEvents = events.filter((e) => e.is_enabled).length;
+  const enabledEvents = wiladatEvents.filter((e) => e.is_enabled && !e.is_archived).length;
   const monthCounts = useMemo(() => {
-    return Array.from({ length: 12 }, (_, i) => ({
-      month: i + 1,
-      count: events.filter((e) => Number(e.hijri_month) === i + 1).length,
-    }));
-  }, [events]);
+    return Array.from({ length: 11 }, (_, i) => {
+      const month = i + 2; // Wiladat months 2..12 only
+      return {
+        month,
+        count: wiladatEvents.filter((e) => Number(e.hijri_month) === month).length,
+      };
+    });
+  }, [wiladatEvents]);
 
   return (
     <section className="irg-module" data-testid="module-overview">
       <div className="irg-section-head">
         <div>
           <h2>Overview</h2>
-          <p className="irg-muted">A live view of your Islamic events library, published letter links and Hijri calendar.</p>
+          <p className="irg-muted">A live view of your Wiladat occasions library, published letter links and Hijri calendar.</p>
         </div>
         <button type="button" className="irg-btn irg-btn-outline irg-btn-small" onClick={() => void reloadAll()}>
           Refresh data
@@ -44,9 +65,9 @@ export function OverviewModule() {
 
       <div className="irg-stat-grid irg-stat-grid--five">
         <div className="irg-stat-card">
-          <span className="irg-stat-label">Events in library</span>
-          <strong className="irg-stat-value" data-testid="stat-events">{events.length}</strong>
-          <span className="irg-stat-sub">{enabledEvents} enabled · Wiladat births (months 2–12)</span>
+          <span className="irg-stat-label">Wiladat occasions in library</span>
+          <strong className="irg-stat-value" data-testid="stat-events">{wiladatEvents.length}</strong>
+          <span className="irg-stat-sub">{enabledEvents} enabled &amp; live on homepage · months 2–12</span>
         </div>
         <div className="irg-stat-card">
           <span className="irg-stat-label">Live published links</span>
@@ -106,9 +127,9 @@ export function OverviewModule() {
           </div>
           <p className="irg-muted">Every share link opens a frozen snapshot of the letter at publish time.</p>
           <ul className="irg-clean-list">
-            <li>Draft an occasion in <strong>Events Library</strong> and preview it live in the 5-scene ShareStudio.</li>
+            <li>Draft a Wiladat occasion in <strong>Events Library</strong> and preview it live in the 5-scene ShareStudio.</li>
             <li>Publish once (or use a custom slug) in <strong>Publish &amp; Links</strong>.</li>
-            <li>Editing a draft later never changes a live link until you click <strong>Republish</strong>.</li>
+            <li>Visitors publish personalized letters on <strong>/create</strong> — Republish only touches platform/library links (<code>owner_id</code> is null), never personal letters.</li>
           </ul>
           <div className="irg-btn-row">
             <button type="button" className="irg-btn irg-btn-primary irg-btn-small" onClick={() => setActiveTab('events')}>
@@ -172,7 +193,7 @@ export function OverviewModule() {
 
       <div className="irg-card">
         <div className="irg-card-head">
-          <h3>Events by Hijri month</h3>
+          <h3>Wiladat occasions by Hijri month (2–12)</h3>
         </div>
         <div className="irg-month-grid">
           {monthCounts.map((m) => (

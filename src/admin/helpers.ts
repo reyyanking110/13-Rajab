@@ -3,6 +3,8 @@ import {
   DEFAULT_TYPOGRAPHY,
   DEFAULT_WEBSITE_SETTINGS,
   EVENT_CATEGORIES,
+  EVENT_THEME_IDS,
+  GREETING_LANGUAGES,
   MOTIF_IDS,
   normalizeTypography,
   isValidCategory,
@@ -16,6 +18,7 @@ import {
   type EventInsertPayload,
   type EventCategory,
   type EventThemeId,
+  type GreetingLanguage,
   type LetterSnapshot,
   type MotifId,
   type TypographyConfig,
@@ -52,6 +55,7 @@ export function emptyEventDraft(
     animation_speed: animation.speed,
     typography: normalizeTypography(typography),
     is_enabled: true,
+    is_archived: false,
     is_seed: false,
   };
 }
@@ -79,6 +83,7 @@ export function draftFromEvent(ev: DbEvent): EventDraft {
     animation_speed: Number(ev.animation_speed),
     typography: normalizeTypography(ev.typography),
     is_enabled: Boolean(ev.is_enabled),
+    is_archived: Boolean(ev.is_archived),
     is_seed: Boolean(ev.is_seed),
   };
 }
@@ -116,6 +121,7 @@ export function draftFromTemplate(
     animation_speed: Number(tpl.animation_speed ?? defaults?.animation?.speed ?? 1),
     typography: normalizeTypography(tpl.typography ?? defaults?.typography),
     is_enabled: true,
+    is_archived: false,
     is_seed: false,
   };
 }
@@ -148,6 +154,7 @@ export function draftFromTemplateFields(
     animation_speed: Number(d.animation_speed ?? 1),
     typography: normalizeTypography(d.typography),
     is_enabled: d.is_enabled !== false,
+    is_archived: Boolean(d.is_archived),
     is_seed: false,
   };
 }
@@ -174,20 +181,64 @@ export function buildEventWritePayload(draft: EventDraft): EventInsertPayload {
     animation_speed: Math.round(Number(draft.animation_speed) * 100) / 100,
     typography: normalizeTypography(draft.typography),
     is_enabled: Boolean(draft.is_enabled),
+    is_archived: Boolean(draft.is_archived),
     is_seed: false,
   };
 }
 
 export function normalizeWebsiteValue(raw: unknown): WebsiteSettings {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const str = (k: keyof WebsiteSettings, fallback: string) =>
+  const str = (k: string, fallback: string) =>
     typeof obj[k] === 'string' ? (obj[k] as string) : fallback;
+
+  // Preserve explicit array selections (even empty -> WebsiteModule validates & blocks saving
+  // an empty array) while defaulting absent legacy rows to non-empty platform defaults.
+  const enabledLanguages: GreetingLanguage[] = Array.isArray(obj.enabledLanguages)
+    ? GREETING_LANGUAGES.filter((l) => (obj.enabledLanguages as unknown[]).includes(l))
+    : [...DEFAULT_WEBSITE_SETTINGS.enabledLanguages];
+
+  const enabledThemes: EventThemeId[] = Array.isArray(obj.enabledThemes)
+    ? EVENT_THEME_IDS.filter((t) => (obj.enabledThemes as unknown[]).includes(t))
+    : [...EVENT_THEME_IDS];
+
   return {
     siteTitle: str('siteTitle', DEFAULT_WEBSITE_SETTINGS.siteTitle),
     defaultSealedTitle: str('defaultSealedTitle', DEFAULT_WEBSITE_SETTINGS.defaultSealedTitle),
     openButtonLabel: str('openButtonLabel', DEFAULT_WEBSITE_SETTINGS.openButtonLabel),
     shareFooterText: str('shareFooterText', ''),
+    heroTitle: str('heroTitle', '').trim(),
+    heroSubtitle: str('heroSubtitle', '').trim(),
+    introText: str('introText', ''),
+    footerText: str('footerText', ''),
+    enabledLanguages,
+    enabledThemes,
   };
+}
+
+/**
+ * Builds the JSON payload saved to `irg_settings` key `'website'`.
+ * Satisfies `irg_validate_setting_row` trigger:
+ * - `heroTitle` (3–90 btrim) and `heroSubtitle` (3–220 btrim) are OMITTED when blank (`""` fails trigger).
+ * - `introText` (0–360) and `footerText` (0–120) included as strings (`""` allowed by trigger).
+ * - `enabledLanguages` (1–3 of ar/ur/en) and `enabledThemes` (1–5 of valid themes) included non-empty.
+ */
+export function buildWebsiteSavePayload(web: WebsiteSettings): Record<string, unknown> {
+  const clean = normalizeWebsiteValue(web);
+  const payload: Record<string, unknown> = {
+    siteTitle: clean.siteTitle.trim(),
+    defaultSealedTitle: clean.defaultSealedTitle.trim(),
+    openButtonLabel: clean.openButtonLabel.trim(),
+    shareFooterText: clean.shareFooterText,
+    introText: clean.introText,
+    footerText: clean.footerText,
+    enabledLanguages: clean.enabledLanguages,
+    enabledThemes: clean.enabledThemes,
+  };
+  const ht = clean.heroTitle.trim();
+  const hs = clean.heroSubtitle.trim();
+  if (ht) payload.heroTitle = ht;
+  if (hs) payload.heroSubtitle = hs;
+  return payload;
 }
 
 export function normalizeAnimationValue(raw: unknown): AnimationSettings {
