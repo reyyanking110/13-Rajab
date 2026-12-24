@@ -1,9 +1,9 @@
 {
-  "name": "wiladat-imam-ali-13-rajab",
+  "name": "royal-letter-wiladat-platform",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "A cinematic, luxurious digital greeting experience celebrating Wiladat-e-Mola Ali (A.S.) on 13 Rajab al-Murajjab.",
+  "description": "Universal Wiladat Royal Letter platform — personalized calligraphy greetings in Arabic, Urdu, and English inside sealed envelopes.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

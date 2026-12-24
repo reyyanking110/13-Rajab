@@ -23,6 +23,8 @@ import {
   NIB_IMG_X,
   NIB_IMG_Y,
   clamp01,
+  computeDedicationSpec,
+  dedicationFontShorthand,
   computeHandFrame,
   computeLetterLayout,
   easeInOutCubic,
@@ -73,6 +75,9 @@ export interface LetterVideoSpec {
   shareUrl: string;
   typography: LetterVideoTypography;
   timing: LetterTiming;
+  recipientName?: string;
+  senderName?: string;
+  personalLang?: 'ar' | 'ur' | 'en';
 }
 
 export interface LetterVideoScene {
@@ -115,11 +120,15 @@ export function loadHandImage(): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function prepareLetterVideoFonts(lines: { ar: string; ur: string; en: string }): Promise<void> {
+export async function prepareLetterVideoFonts(
+  lines: { ar: string; ur: string; en: string },
+  dedicationText?: string,
+): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   const arText = lines.ar || LETTER_DEFAULT_LINES.ar;
   const urText = lines.ur || LETTER_DEFAULT_LINES.ur;
   const enText = lines.en || LETTER_DEFAULT_LINES.en;
+  const dedText = (dedicationText || '').trim() || 'For A Friend From Your Loved Ones';
   await withTimeout(
     Promise.all([
       document.fonts.load('700 64px "Amiri"', arText).catch(() => []),
@@ -131,6 +140,7 @@ export async function prepareLetterVideoFonts(lines: { ar: string; ur: string; e
       document.fonts.load('700 22px "Cormorant Garamond Variable"', 'Open Letter').catch(() => []),
       document.fonts.load('600 40px "Cinzel Variable"', 'Royal Letter').catch(() => []),
       document.fonts.load('500 24px "Manrope Variable"', 'https://').catch(() => []),
+      document.fonts.load('600 32px "Manrope Variable"', dedText).catch(() => []),
     ]).then(() => document.fonts.ready),
     9000,
     undefined,
@@ -445,12 +455,20 @@ interface VideoLineLayout {
   inkLeftLocal: number;
 }
 
+interface VideoDedicationLayout {
+  has: boolean;
+  fontSize: number;
+  centerYLocal: number;
+  items: Array<{ kind: 'text' | 'sep'; text: string; dir: 'rtl' | 'ltr'; xLocal: number; width: number }>;
+}
+
 interface VideoSheetLayout {
   lines: [VideoLineLayout, VideoLineLayout, VideoLineLayout];
   emblemSize: number;
   emblemCenterYLocal: number;
   dividerCenterYLocal: number;
   dividerW: number;
+  dedication: VideoDedicationLayout;
   sideFrameInset: number;
   innerHairlineInset: number;
   measures: LineMeasure[];
@@ -564,13 +582,22 @@ function computeVideoSheetLayout(
   const divMarginBottom = 14;
   const divBlockH = divMarginTop + divSvgH + divMarginBottom; // 60
 
+  const dedSpec = computeDedicationSpec(
+    {
+      recipientName: spec.recipientName,
+      senderName: spec.senderName,
+      personalLang: spec.personalLang,
+    },
+    { isCompact: false, isShort: false }, // 1920x1080 video matches desktop DOM (isCompact=false, isShort=false)
+  );
+
   const availInnerH = (PH - Math.round(PW * 0.09)) * 0.96;
   const sumLines = () => sizes[0] * lhs[0] + sizes[1] * lhs[1] + sizes[2] * lhs[2];
-  let totalStackH = emblemBlockH + divBlockH + sumLines();
+  let totalStackH = emblemBlockH + divBlockH + dedSpec.totalH + sumLines();
   if (totalStackH > availInnerH && totalStackH > 0) {
     const factor = Math.max(0.5, availInnerH / totalStackH);
     sizes = sizes.map((s) => Math.floor(s * factor * 10) / 10);
-    totalStackH = emblemBlockH + divBlockH + sumLines();
+    totalStackH = emblemBlockH + divBlockH + dedSpec.totalH + sumLines();
   }
 
   const startY = (PH - totalStackH) / 2;
@@ -581,7 +608,52 @@ function computeVideoSheetLayout(
   const lineBoxH1 = sizes[1] * lhs[1];
   const dividerTopLocal = line1Top + lineBoxH1 + divMarginTop;
   const line2Top = line1Top + lineBoxH1 + divBlockH;
+  const lineBoxH2 = sizes[2] * lhs[2];
   const dividerCenterYLocal = dividerTopLocal + divSvgH / 2;
+
+  // Dedication block sits directly below the English line box (mirrors DOM .rl-dedication order in .rl-lines)
+  let dedication: VideoDedicationLayout = {
+    has: false,
+    fontSize: dedSpec.baseFontSize,
+    centerYLocal: 0,
+    items: [],
+  };
+  if (dedSpec.hasDedication && dedSpec.segments.length > 0) {
+    const dedTopLocal = line2Top + lineBoxH2 + dedSpec.marginTop;
+    const centerYLocal = dedTopLocal + dedSpec.boxH / 2;
+    let dfs = dedSpec.baseFontSize;
+    const measureItems = (fontSize: number) => {
+      const out: Array<{ kind: 'text' | 'sep'; text: string; dir: 'rtl' | 'ltr'; width: number }> = [];
+      dedSpec.segments.forEach((seg, idx) => {
+        if (idx > 0) {
+          out.push({ kind: 'sep', text: '', dir: 'ltr', width: dedSpec.sepSize });
+        }
+        out.push({
+          kind: 'text',
+          text: seg.text,
+          dir: seg.dir,
+          width: measureAdvance(ctx, dedicationFontShorthand(fontSize), seg.dir, seg.text),
+        });
+      });
+      return out;
+    };
+    let measured = measureItems(dfs);
+    let sumW = measured.reduce((acc, it) => acc + it.width, 0);
+    const gapsW = dedSpec.gap * Math.max(0, measured.length - 1);
+    if (sumW + gapsW > usableW && sumW > 0) {
+      dfs = Math.max(7, Math.floor(dfs * (usableW - gapsW) / sumW * 10) / 10);
+      measured = measureItems(dfs);
+      sumW = measured.reduce((acc, it) => acc + it.width, 0);
+    }
+    const totalDedW = sumW + gapsW;
+    let cursorX = PW / 2 - totalDedW / 2;
+    const items = measured.map((it) => {
+      const placed = { kind: it.kind, text: it.text, dir: it.dir, xLocal: cursorX, width: it.width };
+      cursorX += it.width + dedSpec.gap;
+      return placed;
+    });
+    dedication = { has: true, fontSize: dfs, centerYLocal, items };
+  }
 
   const rawInfos = [
     { lineTopLocal: line0Top, lineBoxH: lineBoxH0 },
@@ -644,6 +716,7 @@ function computeVideoSheetLayout(
     emblemCenterYLocal,
     dividerCenterYLocal,
     dividerW: Math.round(Math.min(PW * 0.44, 210)),
+    dedication,
     sideFrameInset,
     innerHairlineInset,
     measures,
@@ -1452,6 +1525,36 @@ export function createLetterVideoScene(
     }
   }
 
+  function drawDedication(ctx: CanvasRenderingContext2D) {
+    const ded = L.dedication;
+    if (!ded.has || ded.items.length === 0) return;
+    ctx.save();
+    ctx.font = dedicationFontShorthand(ded.fontSize);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cy = VIDEO_PAPER_TOP + ded.centerYLocal;
+    for (const it of ded.items) {
+      if (it.kind === 'sep') {
+        ctx.save();
+        ctx.translate(VIDEO_PAPER_LEFT + it.xLocal + it.width / 2, cy);
+        ctx.fillStyle = '#B8892D';
+        ctx.beginPath();
+        ctx.moveTo(0, -it.width * 0.65);
+        ctx.lineTo(it.width * 0.65, 0);
+        ctx.lineTo(0, it.width * 0.65);
+        ctx.lineTo(-it.width * 0.65, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#433720';
+        ctx.direction = it.dir;
+        ctx.fillText(it.text, VIDEO_PAPER_LEFT + it.xLocal + it.width / 2, cy);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawHand(ctx: CanvasRenderingContext2D, hx: number, hy: number, rotDeg: number, ltrPen: boolean, opacity: number) {
     if (opacity <= 0.01 || !handImg) return;
     const hw = VIDEO_HAND_W;
@@ -1687,6 +1790,9 @@ export function createLetterVideoScene(
         const prog: [number, number, number] = isFinal ? [1, 1, 1] : hf ? hf.progress : [0, 0, 0];
         drawInkLines(ctx, prog);
         drawDivider(ctx, isFinal ? 1 : hf ? hf.dividerOpacity : 0);
+        // Dedication appears on the settled ink layer only in Scene 5 (matches DOM .rl-phase-final .rl-dedication),
+        // never baked into paperPlain/paperBase parchment textures.
+        if (isFinal) drawDedication(ctx);
       }
     };
 

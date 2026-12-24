@@ -17,7 +17,7 @@ import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from 'mp4-muxer';
 import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from 'webm-muxer';
 import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 import type { LetterConfig } from '../types/platform';
-import { getSiteUrl } from '../data/content';
+import { cleanPublicShareUrl } from './snapshot';
 import {
   LETTER_DEFAULT_LINES,
   buildLetterTiming,
@@ -247,13 +247,36 @@ export function buildVideoWhatsAppUrl(
   lines: { ar: string; ur: string; en: string },
   shareUrl: string,
   shareText?: string,
+  dedication?: { recipientName?: string; senderName?: string; personalLang?: string },
 ): string {
   const parts: string[] = [];
   const intro = (shareText || '').trim();
-  parts.push(intro || 'Sharing a blessed Wiladat greeting with you!');
-  parts.push('');
+  const rec = (dedication?.recipientName || '').trim();
+  const snd = (dedication?.senderName || '').trim();
+  if (rec) {
+    parts.push(
+      dedication?.personalLang === 'ar'
+        ? `إلى ${rec}`
+        : dedication?.personalLang === 'ur'
+          ? `برائے ${rec}`
+          : `For ${rec}`,
+      '',
+    );
+  } else {
+    parts.push(intro || 'Sharing a blessed Wiladat greeting with you!', '');
+  }
   parts.push(lines.ar, '', lines.ur, '', lines.en);
-  const url = (shareUrl || '').trim();
+  if (snd) {
+    parts.push(
+      '',
+      dedication?.personalLang === 'ar'
+        ? `— من ${snd}`
+        : dedication?.personalLang === 'ur'
+          ? `— ${snd} کی جانب سے`
+          : `— With love, ${snd}`,
+    );
+  }
+  const url = cleanPublicShareUrl(shareUrl);
   if (url) {
     parts.push('');
     parts.push(url);
@@ -298,8 +321,8 @@ function buildSceneSpec(letterConfig: LetterConfig | undefined, timing: ReturnTy
     calligraphyAr: letterConfig?.calligraphyAr || '',
     showMotes: letterConfig?.showMotes !== false,
     shareUrl:
-      (letterConfig?.shareUrl || '').trim() ||
-      (typeof window !== 'undefined' ? getSiteUrl() : ''),
+      cleanPublicShareUrl(letterConfig?.shareUrl || '') ||
+      (typeof window !== 'undefined' ? cleanPublicShareUrl(window.location.origin + window.location.pathname) : ''),
     typography: {
       arScale: letterConfig?.typography?.arScale ?? 1,
       urScale: letterConfig?.typography?.urScale ?? 1,
@@ -307,6 +330,9 @@ function buildSceneSpec(letterConfig: LetterConfig | undefined, timing: ReturnTy
       lineHeightScale: letterConfig?.typography?.lineHeightScale ?? 1,
     },
     timing,
+    recipientName: (letterConfig?.recipientName || '').trim(),
+    senderName: (letterConfig?.senderName || '').trim(),
+    personalLang: letterConfig?.personalLang ?? 'en',
   };
 }
 
@@ -742,11 +768,12 @@ export async function exportLetterVideo(
   });
 
   onProgress?.(0, 'Preparing calligraphy fonts');
+  const dedFontText = `${letterConfig?.recipientName || ''} ${letterConfig?.senderName || ''} For From إلی إلى من برائے کی جانب سے`.trim();
   const [handImg] = await Promise.all([loadHandImage(), prepareLetterVideoFonts({
     ar: (letterConfig?.lines?.ar || LETTER_DEFAULT_LINES.ar).trim(),
     ur: (letterConfig?.lines?.ur || LETTER_DEFAULT_LINES.ur).trim(),
     en: (letterConfig?.lines?.en || LETTER_DEFAULT_LINES.en).trim(),
-  })]);
+  }, dedFontText)]);
   throwIfAborted(signal);
 
   const spec = buildSceneSpec(letterConfig, timing);

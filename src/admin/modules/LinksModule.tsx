@@ -29,6 +29,20 @@ import { ConfirmButton } from '../ui';
 import { ShareStudio } from '../../components/ShareStudio';
 import { THEMES_SWATCH_PREVIEW } from './swatches';
 
+type LinkFilterMode = 'all' | 'live' | 'hidden' | 'users' | 'platform';
+
+function linkNames(row: DbPublishedGreeting): { recipient: string; sender: string } {
+  const p = row.snapshot?.personal;
+  const recipient = (row.recipient_name || '').trim() || (p?.recipientName || '').trim();
+  const sender = (row.sender_name || '').trim() || (p?.senderName || '').trim();
+  return { recipient, sender };
+}
+
+function hasPersonalData(row: DbPublishedGreeting): boolean {
+  const { recipient, sender } = linkNames(row);
+  return Boolean(recipient || sender || row.snapshot?.personal);
+}
+
 export function LinksModule() {
   const { events, links, website, calendar, reloadLinks, notify } = useAdmin();
 
@@ -37,7 +51,7 @@ export function LinksModule() {
   const [slugTouched, setSlugTouched] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
-  const [linkFilter, setLinkFilter] = useState<'all' | 'live' | 'hidden'>('all');
+  const [linkFilter, setLinkFilter] = useState<LinkFilterMode>('all');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -62,10 +76,21 @@ export function LinksModule() {
   });
   const [scratchBusy, setScratchBusy] = useState(false);
 
+  const wiladatEvents = useMemo(
+    () =>
+      events.filter(
+        (e) =>
+          e.category === 'Wiladat' &&
+          Number(e.hijri_month) >= 2 &&
+          Number(e.hijri_month) <= 12,
+      ),
+    [events],
+  );
+
   const sourceEvent = useMemo<DbEvent | null>(() => {
-    if (events.length === 0) return null;
-    return events.find((e) => e.id === sourceEventId) ?? events.find((e) => e.slug === '13-rajab') ?? events[0];
-  }, [events, sourceEventId]);
+    if (wiladatEvents.length === 0) return null;
+    return wiladatEvents.find((e) => e.id === sourceEventId) ?? wiladatEvents[0];
+  }, [wiladatEvents, sourceEventId]);
 
   const linkSlug = (slugTouched ? customSlug : sourceEvent?.slug ?? customSlug).trim().toLowerCase();
   const linkTitle = (titleTouched ? titleInput : sourceEvent?.title_en ?? titleInput).trim();
@@ -73,11 +98,11 @@ export function LinksModule() {
   const handlePublishLink = async () => {
     if (busy) return;
     if (!sourceEvent) {
-      notify('Choose an occasion from the Events Library first.', 'error');
+      notify('Choose a Wiladat occasion from the Events Library first.', 'error');
       return;
     }
     if (!isValidSlug(linkSlug)) {
-      notify('Slug must be 2–80 characters: lowercase letters, numbers and single hyphens (e.g. mola-ali-13-rajab).', 'error');
+      notify('Slug must be 2–80 characters: lowercase letters, numbers and single hyphens (e.g. special-salam-for-family).', 'error');
       return;
     }
     if (linkTitle.length < 2 || linkTitle.length > 140) {
@@ -87,21 +112,26 @@ export function LinksModule() {
     setBusy(true);
     try {
       const snap = snapshotFromEvent({ ...draftFromEvent(sourceEvent), slug: linkSlug }, { website, calendar });
+      // INSERT only — NEVER upsert on slug (would overwrite visitors' personalized links or admin links silently)
       const { error } = await supabase
         .from('irg_published_greetings')
-        .upsert(
-          {
-            slug: linkSlug,
-            event_id: sourceEvent.id,
-            title: linkTitle,
-            snapshot: snap,
-            is_published: true,
-          },
-          { onConflict: 'slug' },
-        );
-      if (error) throw new Error(error.message);
+        .insert({
+          slug: linkSlug,
+          event_id: sourceEvent.id,
+          title: linkTitle,
+          snapshot: snap,
+          is_published: true,
+        });
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error(
+            `A link already exists at /letter/${linkSlug} — we never overwrite an existing link (it may belong to a visitor!). Choose a different slug above, or click "Republish" on an existing platform link below to update only its own row.`,
+          );
+        }
+        throw new Error(error.message);
+      }
       await reloadLinks();
-      notify(`Published and live at /letter/${linkSlug}. Visitors only ever see this frozen snapshot until you Republish.`);
+      notify(`Published brand-new link live at /letter/${linkSlug}.`);
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -114,12 +144,12 @@ export function LinksModule() {
       const { error } = await supabase
         .from('irg_published_greetings')
         .update({ is_published: nextState })
-        .eq('id', row.id);
+        .eq('id', row.id); // Update strictly by row id (never by slug)
       if (error) throw new Error(error.message);
       await reloadLinks();
       notify(
         nextState
-          ? `Link /letter/${row.slug} is live again (its existing snapshot is preserved).`
+          ? `Link /letter/${row.slug} is live again (its snapshot and names are preserved).`
           : `Link /letter/${row.slug} is now unpublished — public visitors will see the unavailable screen.`,
       );
     } catch (err) {
@@ -127,7 +157,19 @@ export function LinksModule() {
     }
   };
 
+  const canRepublishFromLibrary = (row: DbPublishedGreeting): boolean => {
+    // Republish ONLY admin/library rows with owner_id IS NULL and no personal names — never touch users' personal letters!
+    return row.owner_id == null && !hasPersonalData(row);
+  };
+
   const handleRepublishRow = async (row: DbPublishedGreeting) => {
+    if (!canRepublishFromLibrary(row)) {
+      notify(
+        `Protected letter at /letter/${row.slug} (${row.owner_id ? 'owned by a user account' : 'has personal recipient/sender details'}) — Republish is disabled so personal lines and names are never overwritten.`,
+        'info',
+      );
+      return;
+    }
     const src = findSourceForLink(row);
     if (!src) {
       notify('Original library event was deleted — only standalone snapshots stay as they are.', 'error');
@@ -143,10 +185,10 @@ export function LinksModule() {
           title: row.slug === src.slug ? src.title_en.trim().slice(0, 140) : row.title,
           is_published: true,
         })
-        .eq('id', row.id);
+        .eq('id', row.id); // Update strictly by id — owner_id/recipient_name/sender_name untouched
       if (error) throw new Error(error.message);
       await reloadLinks();
-      notify(`Republished /letter/${row.slug} from the latest saved library draft — live snapshot updated.`);
+      notify(`Republished platform link /letter/${row.slug} from the latest saved library draft.`);
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     }
@@ -154,10 +196,10 @@ export function LinksModule() {
 
   const handleDeleteRow = async (row: DbPublishedGreeting) => {
     try {
-      const { error } = await supabase.from('irg_published_greetings').delete().eq('id', row.id);
+      const { error } = await supabase.from('irg_published_greetings').delete().eq('id', row.id); // Delete by id
       if (error) throw new Error(error.message);
       await reloadLinks();
-      notify(`Deleted link /letter/${row.slug}. The library event itself is not deleted.`);
+      notify(`Deleted link /letter/${row.slug}. Any library occasion itself is not deleted.`);
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     }
@@ -175,12 +217,20 @@ export function LinksModule() {
   const handleWhatsApp = (row: DbPublishedGreeting) => {
     const snap: LetterSnapshot = row.snapshot;
     const origin = window.location.origin;
-    const cfg = letterConfigFromSnapshot({ ...snap, slug: row.slug }, origin);
+    const { recipient, sender } = linkNames(row);
+    const baseCfg = letterConfigFromSnapshot({ ...snap, slug: row.slug }, origin);
+    const cfg: LetterConfig = {
+      ...baseCfg,
+      shareUrl: letterAbsoluteUrl(row.slug, origin), // clean URL, never includes edit tokens or hash
+      recipientName: recipient || undefined,
+      senderName: sender || undefined,
+      personalLang: snap.personal?.language ?? baseCfg.personalLang,
+    };
     shareOnWhatsApp(buildLetterWhatsAppText(cfg));
   };
 
   const findSourceForLink = (row: DbPublishedGreeting): DbEvent | null => {
-    return events.find((e) => e.id === row.event_id) ?? null;
+    return wiladatEvents.find((e) => e.id === row.event_id) ?? null;
   };
 
   const handleScratchPublish = async () => {
@@ -197,7 +247,7 @@ export function LinksModule() {
       line_en: scratch.line_en.trim(),
       calligraphy_ar: '',
       share_text: scratch.shareText,
-      description: 'Custom greeting link created from scratch.',
+      description: 'Custom Wiladat greeting link created from scratch.',
       source_notes: '',
       theme: scratch.theme,
       motif: scratch.motif,
@@ -205,6 +255,7 @@ export function LinksModule() {
       animation_speed: 1,
       typography: { arScale: 1, urScale: 1, enScale: 1, lineHeightScale: 1 },
       is_enabled: true,
+      is_archived: false,
       is_seed: false,
     };
     const errs = validateEventDraft(candidate);
@@ -215,19 +266,22 @@ export function LinksModule() {
     setScratchBusy(true);
     try {
       const snap = snapshotFromEvent(candidate, { website, calendar });
+      // INSERT only — never upsert over an existing link or personal letter
       const { error } = await supabase
         .from('irg_published_greetings')
-        .upsert(
-          {
-            slug: candidate.slug,
-            event_id: null,
-            title: candidate.title_en.slice(0, 140),
-            snapshot: snap,
-            is_published: true,
-          },
-          { onConflict: 'slug' },
-        );
-      if (error) throw new Error(error.message);
+        .insert({
+          slug: candidate.slug,
+          event_id: null,
+          title: candidate.title_en.slice(0, 140),
+          snapshot: snap,
+          is_published: true,
+        });
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error(`A link already exists at /letter/${candidate.slug} — pick a different slug. Existing links (including users' letters) are never overwritten.`);
+        }
+        throw new Error(error.message);
+      }
       await reloadLinks();
       notify(`Brand-new standalone link published at /letter/${candidate.slug} (not tied to a library row).`);
     } catch (err) {
@@ -244,7 +298,29 @@ export function LinksModule() {
     return links.filter((l) => {
       if (linkFilter === 'live' && !l.is_published) return false;
       if (linkFilter === 'hidden' && l.is_published) return false;
-      if (q && !`${l.slug} ${l.title}`.toLowerCase().includes(q)) return false;
+      if (linkFilter === 'users' && !(l.owner_id || hasPersonalData(l))) return false;
+      if (linkFilter === 'platform' && (l.owner_id || hasPersonalData(l))) return false;
+
+      if (q) {
+        const { recipient, sender } = linkNames(l);
+        const hay = [
+          l.slug,
+          l.title,
+          l.recipient_name || '',
+          l.sender_name || '',
+          recipient,
+          sender,
+          l.owner_id || '',
+          l.snapshot?.lineAr || '',
+          l.snapshot?.lineUr || '',
+          l.snapshot?.lineEn || '',
+          l.is_published ? 'live published' : 'unpublished hidden',
+          l.owner_id ? 'user' : 'platform',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
   }, [links, linkFilter, search]);
@@ -255,7 +331,7 @@ export function LinksModule() {
         <div>
           <h2>Publish &amp; Links</h2>
           <p className="irg-muted">
-            Publish frozen snapshots to permanent <code>/letter/:slug</code> URLs — standard occasion slugs, custom slugs from an event, or brand-new standalone links from scratch. Public pages read only <code>irg_published_greetings</code> where <code>is_published = true</code>.
+            Publish frozen Wiladat snapshots to permanent <code>/letter/:slug</code> URLs. All links are listed here — platform links and visitor-personalized links (with recipient &amp; sender names and <code>owner_id</code>). Publishing inserts a brand-new row only: it never overwrites an existing link at the same slug. Republish works only on platform/library links where <code>owner_id</code> is null.
           </p>
         </div>
         <button type="button" className="irg-btn irg-btn-outline irg-btn-small" onClick={() => void reloadLinks()}>
@@ -265,7 +341,7 @@ export function LinksModule() {
 
       <div className="irg-card">
         <div className="irg-card-head">
-          <h3>Publish from an event (standard or custom slug)</h3>
+          <h3>Publish a new link from an occasion (standard or custom slug)</h3>
         </div>
         <div className="irg-grid-3">
           <label className="irg-field">
@@ -275,7 +351,7 @@ export function LinksModule() {
               value={sourceEvent?.id ?? ''}
               onChange={(e) => {
                 setSourceEventId(e.target.value);
-                const ev = events.find((x) => x.id === e.target.value);
+                const ev = wiladatEvents.find((x) => x.id === e.target.value);
                 if (ev) {
                   setCustomSlug(ev.slug);
                   setSlugTouched(true);
@@ -285,15 +361,15 @@ export function LinksModule() {
               }}
               data-testid="pub-source-event"
             >
-              {events.map((ev) => (
+              {wiladatEvents.map((ev) => (
                 <option key={ev.id} value={ev.id}>
-                  {ev.hijri_day} {HIJRI_MONTH_NAMES[ev.hijri_month - 1]} — {ev.title_en} ({ev.slug})
+                  {ev.hijri_day} {HIJRI_MONTH_NAMES[Number(ev.hijri_month) - 1]} — {ev.title_en} ({ev.slug})
                 </option>
               ))}
             </select>
           </label>
           <label className="irg-field">
-            <span>Standard or custom link slug</span>
+            <span>New link slug (must not already exist)</span>
             <input
               type="text"
               dir="ltr"
@@ -303,7 +379,7 @@ export function LinksModule() {
                 setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
                 setSlugTouched(true);
               }}
-              placeholder="e.g. 13-rajab or special-salam-for-friends"
+              placeholder="e.g. wiladat-mubarak-family-1448"
               data-testid="pub-custom-slug"
             />
             <small className="irg-help">Lowercase letters, numbers and single hyphens (2–80 chars). Live at <code>/letter/{linkSlug || 'slug'}</code>.</small>
@@ -335,7 +411,7 @@ export function LinksModule() {
 
         <div className="irg-btn-row">
           <button type="button" className="irg-btn irg-btn-primary" disabled={busy} onClick={() => void handlePublishLink()} data-testid="pub-create-btn">
-            {busy ? 'Publishing…' : 'Publish link (freeze current draft)'}
+            {busy ? 'Publishing…' : 'Publish new link (insert)'}
           </button>
           <button
             type="button"
@@ -402,9 +478,9 @@ export function LinksModule() {
         </label>
         <div className="irg-grid-4">
           <label className="irg-field">
-            <span>Hijri month</span>
-            <select className="irg-select" value={scratch.hijri_month} onChange={(e) => setScratch({ ...scratch, hijri_month: Number(e.target.value) })}>
-              {HIJRI_MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            <span>Hijri month (2–12)</span>
+            <select className="irg-select" value={scratch.hijri_month} onChange={(e) => setScratch({ ...scratch, hijri_month: Number(e.target.value) })} data-testid="scratch-month">
+              {HIJRI_MONTH_NAMES.slice(1).map((m, i) => <option key={m} value={i + 2}>{m} ({i + 2})</option>)}
             </select>
           </label>
           <label className="irg-field">
@@ -447,23 +523,53 @@ export function LinksModule() {
 
       <div className="irg-card">
         <div className="irg-card-head">
-          <h3>Published link records ({links.length})</h3>
-          <div className="irg-inline-filters">
-            <input type="search" className="irg-input irg-input-sm" placeholder="Filter by slug or title…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter links" />
-            <select className="irg-select irg-select-sm" value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as 'all' | 'live' | 'hidden')} aria-label="Filter published status">
-              <option value="all">All ({links.length})</option>
+          <h3>All link records ({links.length})</h3>
+          <div className="irg-inline-filters" style={{ flexWrap: 'wrap' }}>
+            <input
+              type="search"
+              className="irg-input irg-input-sm"
+              placeholder="Search slug, title, recipient or sender…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Filter links"
+              data-testid="links-search"
+            />
+            <select
+              className="irg-select irg-select-sm"
+              value={linkFilter}
+              onChange={(e) => setLinkFilter(e.target.value as LinkFilterMode)}
+              aria-label="Filter published status"
+              data-testid="links-status-filter"
+            >
+              <option value="all">All links — live, unpublished &amp; user ({links.length})</option>
               <option value="live">Live only</option>
               <option value="hidden">Unpublished only</option>
+              <option value="users">User / personalized letters</option>
+              <option value="platform">Platform / library links (no personal data)</option>
             </select>
           </div>
         </div>
+
+        <p className="irg-muted irg-small-text" style={{ marginTop: 0 }}>
+          Showing {shownLinks.length} of {links.length} link records (all rows from <code>irg_published_greetings</code>, including unpublished and visitor-owned letters — admin RLS).
+        </p>
 
         <div className="irg-links-list">
           {shownLinks.map((row) => {
             const src = findSourceForLink(row);
             const differs = src ? snapshotDiffersFromEvent(row.snapshot, src) : false;
+            const { recipient, sender } = linkNames(row);
+            const republishAllowed = canRepublishFromLibrary(row) && Boolean(src);
             return (
-              <div key={row.id} className={`irg-link-row${row.is_published ? '' : ' is-unpublished'}`} data-link-slug={row.slug}>
+              <div
+                key={row.id}
+                className={`irg-link-row${row.is_published ? '' : ' is-unpublished'}`}
+                data-link-slug={row.slug}
+                data-row-id={row.id}
+                data-owner-id={row.owner_id ?? ''}
+                data-recipient={recipient}
+                data-sender={sender}
+              >
                 <div className="irg-link-main">
                   <div className="irg-link-topline">
                     <code className="irg-link-code">/letter/{row.slug}</code>
@@ -471,6 +577,13 @@ export function LinksModule() {
                       <span className="irg-chip irg-chip-green" data-status="live">Live</span>
                     ) : (
                       <span className="irg-chip irg-chip-muted" data-status="unpublished">Unpublished</span>
+                    )}
+                    {row.owner_id ? (
+                      <span className="irg-chip irg-chip-gold" data-user-owned="true">
+                        User letter · owner {row.owner_id.slice(0, 8)}…
+                      </span>
+                    ) : (
+                      <span className="irg-chip irg-chip-soft" data-user-owned="false">Ownerless / platform</span>
                     )}
                     {src ? (
                       differs ? (
@@ -483,6 +596,13 @@ export function LinksModule() {
                     )}
                   </div>
                   <div className="irg-strong">{row.title}</div>
+                  {(recipient || sender || row.recipient_name || row.sender_name) && (
+                    <div className="irg-small-text" data-testid={`link-names-${row.slug}`} style={{ margin: '4px 0', color: '#f3d98b' }}>
+                      {recipient && <span>For: <strong>{recipient}</strong></span>}
+                      {recipient && sender && <span> · </span>}
+                      {sender && <span>From: <strong>{sender}</strong></span>}
+                    </div>
+                  )}
                   <div className="irg-mini-lines">
                     <span dir="rtl" lang="ar" className="irg-font-ar">{row.snapshot?.lineAr}</span>
                     <span dir="rtl" lang="ur" className="irg-font-ur">{row.snapshot?.lineUr}</span>
@@ -502,8 +622,14 @@ export function LinksModule() {
                   <button
                     type="button"
                     className="irg-btn irg-btn-small irg-btn-primary"
-                    disabled={!src}
-                    title={src ? 'Replace snapshot with latest saved draft and set live' : 'Standalone link without library row'}
+                    disabled={!republishAllowed}
+                    title={
+                      republishAllowed
+                        ? 'Replace snapshot with latest saved library draft and set live (admin/library rows only)'
+                        : row.owner_id || hasPersonalData(row)
+                          ? 'Protected personal/user letter — Republish only works on ownerless admin/library rows without personal data'
+                          : 'Standalone link without a matching library occasion row'
+                    }
                     onClick={() => void handleRepublishRow(row)}
                     data-republish-slug={row.slug}
                   >
@@ -526,7 +652,7 @@ export function LinksModule() {
           {shownLinks.length === 0 && <p className="irg-muted">No link records match.</p>}
         </div>
         <p className="irg-muted irg-mt-sm irg-small-text">
-          Republish replaces a link’s frozen snapshot with the current saved draft in Events Library. Editing drafts alone never changes what visitors see. WhatsApp shares include the frozen letter lines, personal note/footer and the exact <code>/letter/{'{slug}'}</code> link.
+          Republish replaces a platform/library link’s frozen snapshot with the current saved draft in Events Library — and only when <code>owner_id</code> is null with no personal names, never touching user-owned letters. Unpublish, Restore and Delete always act on that exact row by its <code>id</code>. WhatsApp shares include clean <code>/letter/{'{slug}'}</code> links (no keys or hashes).
         </p>
       </div>
 

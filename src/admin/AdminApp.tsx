@@ -135,20 +135,26 @@ export function AdminApp() {
     const { data, error } = await supabase
       .from('irg_events')
       .select('*')
+      .eq('category', 'Wiladat')
       .order('hijri_month', { ascending: true })
       .order('hijri_day', { ascending: true });
     if (error) throw new Error(`Events load failed: ${error.message}`);
-    setEvents((data ?? []) as DbEvent[]);
+    const rows = ((data ?? []) as DbEvent[]).filter(
+      (e) => e.category === 'Wiladat' && Number(e.hijri_month) >= 2 && Number(e.hijri_month) <= 12,
+    );
+    setEvents(rows);
   }, []);
 
   const reloadTemplates = useCallback(async () => {
     const { data, error } = await supabase
       .from('irg_templates')
       .select('*')
+      .eq('category', 'Wiladat')
       .order('is_builtin', { ascending: false })
       .order('name', { ascending: true });
     if (error) throw new Error(`Templates load failed: ${error.message}`);
-    setTemplates((data ?? []) as DbTemplate[]);
+    const rows = ((data ?? []) as DbTemplate[]).filter((t) => t.category === 'Wiladat');
+    setTemplates(rows);
   }, []);
 
   const reloadLinks = useCallback(async () => {
@@ -164,7 +170,8 @@ export function AdminApp() {
   const reloadSettings = useCallback(async () => {
     const { data, error } = await supabase
       .from('irg_settings')
-      .select('key, value');
+      .select('key, value')
+      .in('key', ['website', 'calendar', 'typography', 'animation']);
     if (error) throw new Error(`Settings load failed: ${error.message}`);
     const rows = (data ?? []) as Array<{ key: string; value: Record<string, unknown> }>;
     const byKey = new Map(rows.map((r) => [r.key, r.value]));
@@ -258,7 +265,7 @@ export function AdminApp() {
     return (
       <div className="irg-admin irg-admin-auth-screen" data-testid="admin-gate-loading">
         <div className="irg-auth-card">
-          <div className="irg-auth-kicker">Royal Letters Platform</div>
+          <div className="irg-auth-kicker">Wiladat Royal Letter</div>
           <h1>Verifying access…</h1>
           <p>Checking your session and administrator allowlist.</p>
         </div>
@@ -270,9 +277,9 @@ export function AdminApp() {
     return (
       <div className="irg-admin irg-admin-auth-screen" data-testid="admin-signin-screen">
         <div className="irg-auth-card irg-auth-card--box">
-          <Link to="/" className="irg-back-home">← Back to 13 Rajab homepage</Link>
-          <div className="irg-auth-kicker">Admin Studio</div>
-          <h1>Sign in to manage letters</h1>
+          <Link to="/" className="irg-back-home" data-testid="admin-back-home-link">← Back to homepage</Link>
+          <div className="irg-auth-kicker">Wiladat Royal Letter · Admin Studio</div>
+          <h1>Sign in to manage Wiladat letters</h1>
           <p className="irg-muted">
             Restricted to accounts on the admin allowlist. Use your existing administrator email and password.
           </p>
@@ -316,7 +323,7 @@ export function AdminApp() {
             </button>
           </form>
           <p className="irg-auth-note">
-            New accounts and passwords are provisioned by the project owner through Supabase Auth — public self-registration is disabled here.
+            Admin access is restricted to accounts on the admin allowlist. Visitors can create and publish their own Wiladat greetings freely on <Link to="/create" className="irg-inline-link">/create</Link> without admin approval.
           </p>
         </div>
       </div>
@@ -353,10 +360,14 @@ export function AdminApp() {
       <div className="irg-admin" data-testid="admin-dashboard">
         <header className="irg-topbar">
           <div className="irg-brand">
-            <div className="irg-brand-mark" aria-hidden="true">✦</div>
+            <div className="irg-brand-mark" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 16 16" focusable="false">
+                <path d="M8 0 L10 6 L16 8 L10 10 L8 16 L6 10 L0 8 L6 6 Z" fill="#f3d98b" />
+              </svg>
+            </div>
             <div>
-              <div className="irg-brand-title">Royal Letters Studio</div>
-              <div className="irg-brand-sub">Universal Shia Islamic Events Greeting Platform</div>
+              <div className="irg-brand-title">Wiladat Royal Letter Studio</div>
+              <div className="irg-brand-sub">Universal Wiladat Greeting Platform · Months 2–12</div>
             </div>
           </div>
           <div className="irg-topbar-right">

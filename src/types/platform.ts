@@ -156,18 +156,44 @@ export const DEFAULT_CALENDAR_SETTINGS: HijriCalendarSettings = {
   manualDates: {},
 };
 
+export type GreetingLanguage = 'ar' | 'ur' | 'en';
+export const GREETING_LANGUAGES: GreetingLanguage[] = ['ar', 'ur', 'en'];
+
+export function isGreetingLanguage(v: unknown): v is GreetingLanguage {
+  return v === 'ar' || v === 'ur' || v === 'en';
+}
+
+export interface PersonalInfo {
+  recipientName?: string;
+  senderName?: string;
+  customMessage?: string;
+  language?: GreetingLanguage;
+}
+
 export interface WebsiteSettings {
   siteTitle: string;
   defaultSealedTitle: string;
   openButtonLabel: string;
   shareFooterText: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  introText: string;
+  footerText: string;
+  enabledLanguages: GreetingLanguage[];
+  enabledThemes: EventThemeId[];
 }
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
-  siteTitle: 'Shia Islamic Greetings',
+  siteTitle: 'Royal Letter — Wiladat Greetings',
   defaultSealedTitle: 'A Special Message Awaits You',
   openButtonLabel: 'Open Letter',
   shareFooterText: '',
+  heroTitle: '',
+  heroSubtitle: '',
+  introText: '',
+  footerText: '',
+  enabledLanguages: ['ar', 'ur', 'en'],
+  enabledThemes: [...EVENT_THEME_IDS],
 };
 
 /* ---------------- Letter engine config ---------------- */
@@ -187,6 +213,9 @@ export interface LetterConfig {
   typography?: Partial<TypographyConfig>;
   shareUrl?: string;
   shareText?: string;
+  recipientName?: string;
+  senderName?: string;
+  personalLang?: GreetingLanguage;
 }
 
 /* ---------------- Published snapshot ---------------- */
@@ -216,6 +245,8 @@ export interface LetterSnapshot {
   openLabel: string;
   typography: TypographyConfig;
   calendar: Pick<HijriCalendarSettings, 'convention' | 'dayOffset'>;
+  personal?: PersonalInfo;
+  templateId?: string | null;
 }
 
 /* ---------------- Database row shapes ---------------- */
@@ -242,6 +273,7 @@ export interface DbEvent {
   animation_speed: number | string;
   typography: Partial<TypographyConfig>;
   is_enabled: boolean;
+  is_archived?: boolean;
   is_seed: boolean;
   created_at?: string;
   updated_at?: string;
@@ -271,6 +303,7 @@ export interface DbTemplate {
   animation_speed: number | string;
   show_motes: boolean;
   is_builtin: boolean;
+  is_published?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -283,6 +316,10 @@ export interface DbPublishedGreeting {
   snapshot: LetterSnapshot;
   is_published: boolean;
   published_by?: string | null;
+  owner_id?: string | null;
+  recipient_name?: string;
+  sender_name?: string;
+  template_id?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -352,8 +389,8 @@ export function validateEventDraft(draft: Partial<EventDraft>): EventDraftErrors
   }
 
   const hm = Number(draft.hijri_month);
-  if (!Number.isInteger(hm) || hm < 1 || hm > 12) {
-    errors.hijri_month = 'Hijri month must be between 1 and 12.';
+  if (!Number.isInteger(hm) || hm < 2 || hm > 12) {
+    errors.hijri_month = 'Hijri month must be between 2 and 12 (Safar to Zilhajj) for Wiladat occasions.';
   }
   const hd = Number(draft.hijri_day);
   if (!Number.isInteger(hd) || hd < 1 || hd > 30) {
@@ -387,6 +424,9 @@ export function validateEventDraft(draft: Partial<EventDraft>): EventDraftErrors
   checkStr('line_ur', draft.line_ur, 6, 62, 'Urdu handwritten greeting');
   checkStr('line_en', draft.line_en, 8, 64, 'English handwritten greeting');
 
+  if (draft.line_ar && /[A-Za-z()[\]]/.test(draft.line_ar)) {
+    errors.line_ar = 'Keep Arabic handwritten line in Arabic script without Latin letters or brackets (use عليه السلام as words).';
+  }
   if (draft.line_ur && /[A-Za-z()\[\]]/.test(draft.line_ur)) {
     errors.line_ur = 'Keep Urdu line in Urdu script without English letters or brackets (use علیہ السلام instead of A.S.).';
   }
