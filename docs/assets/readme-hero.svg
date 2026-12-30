@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="title desc">
+  <title id="title">13 Rajab — Wiladat Royal Letters</title>
+  <desc id="desc">Emerald and gold animated banner with a floating wax-sealed royal envelope, rotating shamsa geometry and twinkling stars.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#031a14"/>
+      <stop offset="0.45" stop-color="#0a3d2c"/>
+      <stop offset="1" stop-color="#02120d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#d4af37" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#d4af37" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#d4af37" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9c7c1e"/>
+      <stop offset="0.35" stop-color="#f3d67b"/>
+      <stop offset="0.55" stop-color="#fff3c4"/>
+      <stop offset="0.75" stop-color="#d4af37"/>
+      <stop offset="1" stop-color="#9c7c1e"/>
+    </linearGradient>
+    <linearGradient id="shimmer" x1="-1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#c9a227"/>
+      <stop offset="0.5" stop-color="#fff6d5"/>
+      <stop offset="1" stop-color="#c9a227"/>
+      <animate attributeName="x1" values="-1;1" dur="4.5s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="0;2" dur="4.5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdf6e0"/>
+      <stop offset="1" stop-color="#efe3c2"/>
+    </linearGradient>
+    <linearGradient id="seal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f1d2c"/>
+      <stop offset="0.5" stop-color="#c2243a"/>
+      <stop offset="1" stop-color="#7a1424"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="520" fill="url(#bg)"/>
+  <rect width="1200" height="520" fill="url(#glow)"/>
+
+  <!-- Rotating shamsa geometry, left -->
+  <g opacity="0.16" stroke="#d4af37" fill="none" stroke-width="1.5">
+    <rect x="30" y="40" width="170" height="170"/>
+    <rect x="30" y="40" width="170" height="170" transform="rotate(45 115 125)"/>
+    <circle cx="115" cy="125" r="118"/>
+    <animateTransform attributeName="transform" type="rotate" from="0 115 125" to="360 115 125" dur="70s" repeatCount="indefinite"/>
+  </g>
+  <!-- Rotating shamsa geometry, right -->
+  <g opacity="0.16" stroke="#d4af37" fill="none" stroke-width="1.5">
+    <rect x="1000" y="300" width="170" height="170"/>
+    <rect x="1000" y="300" width="170" height="170" transform="rotate(45 1085 385)"/>
+    <circle cx="1085" cy="385" r="118"/>
+    <animateTransform attributeName="transform" type="rotate" from="360 1085 385" to="0 1085 385" dur="80s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- Twinkling stars -->
+  <g fill="#f3d67b">
+    <circle cx="180" cy="70" r="2.4"><animate attributeName="opacity" values="0.15;1;0.15" dur="2.2s" repeatCount="indefinite"/></circle>
+    <circle cx="330" cy="42" r="1.8"><animate attributeName="opacity" values="1;0.2;1" dur="3.1s" repeatCount="indefinite"/></circle>
+    <circle cx="520" cy="60" r="2"><animate attributeName="opacity" values="0.3;1;0.3" dur="2.7s" repeatCount="indefinite"/></circle>
+    <circle cx="720" cy="38" r="1.6"><animate attributeName="opacity" values="1;0.25;1" dur="3.6s" repeatCount="indefinite"/></circle>
+    <circle cx="900" cy="72" r="2.2"><animate attributeName="opacity" values="0.2;0.9;0.2" dur="2.4s" repeatCount="indefinite"/></circle>
+    <circle cx="1050" cy="120" r="1.8"><animate attributeName="opacity" values="0.9;0.2;0.9" dur="3.3s" repeatCount="indefinite"/></circle>
+    <circle cx="250" cy="150" r="1.5"><animate attributeName="opacity" values="0.4;1;0.4" dur="4s" repeatCount="indefinite"/></circle>
+    <circle cx="960" cy="190" r="1.5"><animate attributeName="opacity" values="1;0.3;1" dur="2.9s" repeatCount="indefinite"/></circle>
+    <circle cx="120" cy="260" r="1.8"><animate attributeName="opacity" values="0.25;1;0.25" dur="3.4s" repeatCount="indefinite"/></circle>
+    <circle cx="1090" cy="270" r="2"><animate attributeName="opacity" values="1;0.2;1" dur="2.6s" repeatCount="indefinite"/></circle>
+  </g>
+
+  <!-- Fine double frame -->
+  <rect x="22" y="22" width="1156" height="476" fill="none" stroke="#d4af37" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="30" y="30" width="1140" height="460" fill="none" stroke="#d4af37" stroke-opacity="0.2" stroke-width="1"/>
+
+  <!-- Floating royal envelope -->
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="0 0; 0 -12; 0 0" dur="4.2s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1; 0.42 0 0.58 1"/>
+    <ellipse cx="600" cy="408" rx="150" ry="14" fill="#000000" opacity="0.35"/>
+    <rect x="478" y="272" width="244" height="124" rx="10" fill="url(#paper)" stroke="#c9a227" stroke-width="2"/>
+    <polygon points="478,276 600,352 722,276" fill="#f6ecd0" stroke="#c9a227" stroke-width="1.6"/>
+    <polyline points="482,392 578,322" stroke="#c9a227" stroke-width="1.4" opacity="0.75"/>
+    <polyline points="718,392 622,322" stroke="#c9a227" stroke-width="1.4" opacity="0.75"/>
+    <circle cx="600" cy="352" r="27" fill="url(#seal)" stroke="#f3d67b" stroke-width="1.5">
+      <animate attributeName="r" values="27;29.5;27" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <polygon points="600,334 605.5,346.5 618,346.5 608,354.5 611.5,367 600,359.5 588.5,367 592,354.5 582,346.5 594.5,346.5" fill="#f3d67b"/>
+  </g>
+
+  <!-- Title block -->
+  <text x="607" y="150" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="700" letter-spacing="14" fill="url(#shimmer)">13 RAJAB</text>
+  <text x="604" y="196" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="21" letter-spacing="8" fill="#f6f1e3">WILADAT ROYAL LETTERS</text>
+  <g fill="#d4af37">
+    <polygon points="600,214 606,222 600,230 594,222"/>
+    <polygon points="552,214 557,222 552,230 547,222" opacity="0.7"/>
+    <polygon points="648,214 653,222 648,230 643,222" opacity="0.7"/>
+    <rect x="470" y="221" width="68" height="1.6" opacity="0.6"/>
+    <rect x="662" y="221" width="68" height="1.6" opacity="0.6"/>
+  </g>
+  <text x="600" y="258" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="17" fill="#e9dcb4">A hand-written celebration, sealed with gold</text>
+
+  <!-- Animated waves -->
+  <path fill="#d4af37" opacity="0.14" d="M0 478 Q 150 458 300 478 T 600 478 T 900 478 T 1200 478 L1200 520 L0 520 Z">
+    <animate attributeName="d" dur="7s" repeatCount="indefinite"
+      values="M0 478 Q 150 458 300 478 T 600 478 T 900 478 T 1200 478 L1200 520 L0 520 Z;
+              M0 478 Q 150 498 300 478 T 600 478 T 900 478 T 1200 478 L1200 520 L0 520 Z;
+              M0 478 Q 150 458 300 478 T 600 478 T 900 478 T 1200 478 L1200 520 L0 520 Z"/>
+  </path>
+  <path fill="#0a3d2c" opacity="0.55" d="M0 496 Q 200 480 400 496 T 800 496 T 1200 496 L1200 520 L0 520 Z">
+    <animate attributeName="d" dur="9s" repeatCount="indefinite"
+      values="M0 496 Q 200 480 400 496 T 800 496 T 1200 496 L1200 520 L0 520 Z;
+              M0 496 Q 200 512 400 496 T 800 496 T 1200 496 L1200 520 L0 520 Z;
+              M0 496 Q 200 480 400 496 T 800 496 T 1200 496 L1200 520 L0 520 Z"/>
+  </path>
+</svg>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 36" width="1200" height="36" role="img" aria-label="Decorative gold divider">
+  <defs>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#031a14" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#c9a227" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#f3d67b"/>
+      <stop offset="0.75" stop-color="#c9a227" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#031a14" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="17" width="1200" height="2" fill="url(#line)"/>
+  <g fill="#d4af37">
+    <polygon points="600,8 608,18 600,28 592,18">
+      <animate attributeName="opacity" values="1;0.45;1" dur="2.4s" repeatCount="indefinite"/>
+    </polygon>
+    <polygon points="556,12 561,18 556,24 551,18" opacity="0.75"/>
+    <polygon points="644,12 649,18 644,24 639,18" opacity="0.75"/>
+    <g>
+      <polygon points="0,11 5,18 0,25 -5,18"/>
+      <animateTransform attributeName="transform" type="translate" from="-20 0" to="1220 0" dur="7s" repeatCount="indefinite"/>
+    </g>
+  </g>
+</svg>
